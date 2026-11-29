@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Edge &amp; QKD monitor</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/dashboard.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Edge &amp; QKD</div>
+      <div class="topbar-actions">
+        <span class="connection" id="connection" role="status">Connecting</span>
+        <a href="/docs">API docs</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <h1>Edge &amp; QKD monitor</h1>
+        <p>Explore how IoT telemetry and a QKD service behave during an outage.</p>
+      </div>
+      <span class="demo-label">Local simulation</span>
+    </div>
+
+    <div class="dashboard-grid">
+      <section class="panel" aria-labelledby="telemetry-heading">
+        <div class="panel-heading">
+          <div>
+            <h2 id="telemetry-heading">IoT telemetry</h2>
+            <p class="technical">MQTT / sensor/temperature</p>
+          </div>
+          <span class="badge" id="sensor-badge">Waiting</span>
+        </div>
+        <div class="reading">
+          <strong id="temperature">—</strong>
+          <span class="unit">°C</span>
+        </div>
+        <p class="timestamp" id="sensor-time">Waiting for the first reading.</p>
+        <div class="chart-frame">
+          <canvas id="temperature-chart" role="img" aria-label="Recent simulated temperature readings"></canvas>
+          <p id="chart-empty" class="chart-empty">The chart appears when readings arrive.</p>
+        </div>
+        <div class="panel-footer">
+          <span id="broker-state">MQTT connecting</span>
+          <span id="sample-count">0 readings</span>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="qkd-heading">
+        <div class="panel-heading">
+          <div>
+            <h2 id="qkd-heading">QKD service</h2>
+            <p class="technical">Simulated key availability</p>
+          </div>
+          <span class="badge" id="qkd-badge" role="status">Checking</span>
+        </div>
+        <div class="reading">
+          <strong id="key-count">—</strong>
+          <span class="unit">keys</span>
+        </div>
+        <p class="timestamp" id="qkd-time">Waiting for the first successful probe.</p>
+        <div class="capacity">
+          <label for="key-capacity">Key buffer</label>
+          <span id="capacity-label">—</span>
+          <progress id="key-capacity" value="0" max="64"></progress>
+        </div>
+        <dl class="metrics">
+          <div><dt>Last response</dt><dd id="probe-time">—</dd></div>
+          <div><dt>Last observed outage</dt><dd id="recovery-time">—</dd></div>
+        </dl>
+        <div class="panel-footer">
+          <span id="threshold">Low-key threshold pending</span>
+          <span id="last-probe">No probe yet</span>
+        </div>
+      </section>
+
+      <section class="panel controls" aria-labelledby="controls-heading">
+        <div class="panel-heading">
+          <div>
+            <h2 id="controls-heading">Demo controls</h2>
+            <p>Set a scenario and watch the service state change.</p>
+          </div>
+        </div>
+        <div class="control-buttons" aria-label="Select a simulated QKD state">
+          <button type="button" data-mode="healthy" disabled>Healthy</button>
+          <button type="button" data-mode="low_keys" disabled>Low keys</button>
+          <button type="button" data-mode="outage" disabled>Simulate outage</button>
+        </div>
+        <p class="feedback" id="demo-feedback" role="status"></p>
+      </section>
+
+      <section class="panel events" aria-labelledby="events-heading">
+        <div class="panel-heading">
+          <div>
+            <h2 id="events-heading">QKD event log</h2>
+            <p>State changes recorded during this session.</p>
+          </div>
+          <a class="button-link" href="/api/events.csv" download>Export CSV</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Time</th><th scope="col">State</th><th scope="col">Detail</th></tr></thead>
+            <tbody id="event-rows"><tr><td colspan="3">Waiting for the first probe.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <footer class="page-footer">Temperature readings and QKD status are simulated. Times are displayed in your local timezone.</footer>
+  </main>
+</body>
+</html>

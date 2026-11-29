@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+mqtt_server/data/
+mqtt_server/log/

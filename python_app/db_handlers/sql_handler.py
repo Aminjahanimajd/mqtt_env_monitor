@@ -1,9 +1,11 @@
+import os
+
 import psycopg2
 
 conn = psycopg2.connect(
     dbname="envdb",
     user="postgres",
-    password="Aghayeamin1212",
+    password=os.environ["PGPASSWORD"],
     host="localhost",
     port="5432"
 )

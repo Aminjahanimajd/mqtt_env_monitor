@@ -1,0 +1,7 @@
+.git
+.venv
+.env
+**/__pycache__
+mqtt_server/data
+mqtt_server/log
+*.pptx

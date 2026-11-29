@@ -1,0 +1,216 @@
+const element = (id) => document.getElementById(id);
+const timeFormatter = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium" });
+const timeLabel = (timestamp) => timeFormatter.format(new Date(timestamp));
+const buttons = [...document.querySelectorAll("button[data-mode]")];
+
+const sensorStates = {
+  waiting: ["Waiting", "neutral"],
+  fresh: ["Live", "ok"],
+  stale: ["Stale", "warn"],
+};
+
+const qkdStates = {
+  checking: ["Checking", "neutral"],
+  healthy: ["Healthy", "ok"],
+  low_keys: ["Low keys", "warn"],
+  unavailable: ["Unavailable", "error"],
+};
+
+function setText(id, value) {
+  const node = element(id);
+  if (node.textContent !== value) node.textContent = value;
+}
+
+function setBadge(id, [label, tone]) {
+  setText(id, label);
+  element(id).dataset.tone = tone;
+}
+
+const chart = element("temperature-chart");
+let chartReadings = [];
+
+function drawChart() {
+  const { width, height } = chart.getBoundingClientRect();
+  if (!width || !height) return;
+  const ratio = window.devicePixelRatio || 1;
+  chart.width = Math.round(width * ratio);
+  chart.height = Math.round(height * ratio);
+  const ctx = chart.getContext("2d");
+  ctx.scale(ratio, ratio);
+
+  const readings = chartReadings.slice(-24);
+  element("chart-empty").hidden = readings.length > 0;
+  if (readings.length === 0) return;
+
+  const left = 39;
+  const right = width - 15;
+  const top = 13;
+  const bottom = height - 23;
+  const temps = readings.map((row) => row.temperature_c);
+  const times = readings.map((row) => new Date(row.received_at).getTime());
+  const min = Math.min(16, Math.floor(Math.min(...temps) - 1));
+  const max = Math.max(32, Math.ceil(Math.max(...temps) + 1));
+  const timeSpan = times.at(-1) - times[0];
+  const x = (index) => timeSpan ? left + (times[index] - times[0]) * (right - left) / timeSpan : left;
+  const y = (temperature) => bottom - (temperature - min) * (bottom - top) / (max - min);
+
+  ctx.font = '11px "Segoe UI", sans-serif';
+  for (const value of [min, (min + max) / 2, max]) {
+    const pos = y(value);
+    ctx.fillStyle = "#a9b8ca";
+    ctx.fillText(value.toFixed(0) + "°", 9, pos + 4);
+    ctx.strokeStyle = "#293949";
+    ctx.beginPath();
+    ctx.moveTo(left, pos);
+    ctx.lineTo(right, pos);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = "#a9b8ca";
+  ctx.fillText(timeLabel(readings[0].received_at), left, height - 6);
+  if (timeSpan && width >= 180) {
+    const last = timeLabel(readings.at(-1).received_at);
+    ctx.fillText(last, right - ctx.measureText(last).width, height - 6);
+  }
+
+  if (readings.length > 1) {
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(temps[0]));
+    for (let i = 1; i < readings.length; i += 1) ctx.lineTo(x(i), y(temps[i]));
+    ctx.strokeStyle = "#65e1be";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.arc(x(readings.length - 1), y(temps.at(-1)), 3.75, 0, Math.PI * 2);
+  ctx.fillStyle = "#65e1be";
+  ctx.fill();
+}
+
+new ResizeObserver(drawChart).observe(chart.parentElement);
+
+function renderSensor(sensor) {
+  setBadge("sensor-badge", sensorStates[sensor.state]);
+  setText("broker-state", "MQTT " + sensor.broker_state);
+  const latest = sensor.latest;
+  setText("temperature", latest ? latest.temperature_c.toFixed(1) : "—");
+  setText("sensor-time", latest ? "Received at " + timeLabel(latest.received_at) : "Waiting for the first reading.");
+  const count = Math.min(sensor.history.length, 24);
+  setText("sample-count", count + (count === 1 ? " reading shown" : " readings shown"));
+  chartReadings = sensor.history;
+  drawChart();
+}
+
+function renderQkd(qkd) {
+  setBadge("qkd-badge", qkdStates[qkd.state]);
+  const keys = qkd.keys;
+  const progress = element("key-capacity");
+  progress.dataset.stale = String(qkd.key_data_stale);
+
+  if (keys) {
+    progress.max = keys.max_key_count;
+    progress.value = keys.stored_key_count;
+    setText("key-count", String(keys.stored_key_count));
+    setText("capacity-label", keys.stored_key_count + " / " + keys.max_key_count);
+    const label = qkd.key_data_stale ? "Stale · last seen " : "Last successful probe at ";
+    setText("qkd-time", label + timeLabel(qkd.last_success_at));
+  } else {
+    progress.value = 0;
+    setText("key-count", "—");
+    setText("capacity-label", "—");
+    setText("qkd-time", "Waiting for the first successful probe.");
+  }
+  setText("probe-time", qkd.response_ms === null ? "—" : qkd.response_ms.toFixed(1) + " ms");
+  const recovery = qkd.last_recovery_seconds;
+  setText("recovery-time", recovery === null ? "—" : recovery.toFixed(2) + " s");
+  setText("threshold", "Low below " + qkd.low_keys_threshold + " keys");
+  setText("last-probe", qkd.last_checked_at ? "Checked " + timeLabel(qkd.last_checked_at) : "No probe yet");
+}
+
+let newestEvent = null;
+
+function renderEvents(events) {
+  if (!events.length || newestEvent === events[0].recorded_at) return;
+  newestEvent = events[0].recorded_at;
+  const rows = events.map((event) => {
+    const row = document.createElement("tr");
+    let detail = "Status probe failed";
+    if (event.recovery_seconds !== null) {
+      detail = "Recovered after " + event.recovery_seconds.toFixed(2) + " s";
+    } else if (event.stored_key_count !== null) {
+      detail = event.stored_key_count + " keys available";
+    }
+    for (const value of [timeLabel(event.recorded_at), qkdStates[event.state][0], detail]) {
+      row.insertCell().textContent = value;
+    }
+    return row;
+  });
+  element("event-rows").replaceChildren(...rows);
+}
+
+let apiOnline = false;
+let settingScenario = false;
+let expectedState = null;
+
+function refreshButtons() {
+  buttons.forEach((button) => { button.disabled = !apiOnline || settingScenario; });
+}
+
+function setFeedback(message, isError = false) {
+  setText("demo-feedback", message);
+  element("demo-feedback").dataset.error = String(isError);
+}
+
+async function refresh() {
+  try {
+    const response = await fetch("/api/overview", { cache: "no-store", signal: AbortSignal.timeout(3000) });
+    if (!response.ok) throw new Error("Monitor request failed");
+    const data = await response.json();
+    renderSensor(data.sensor);
+    renderQkd(data.qkd);
+    renderEvents(data.events);
+    if (data.qkd.state === expectedState) {
+      setFeedback("Observed: " + qkdStates[expectedState][0] + ".");
+      expectedState = null;
+    }
+    apiOnline = true;
+    setText("connection", "Monitor live");
+    element("connection").dataset.state = "online";
+  } catch {
+    apiOnline = false;
+    setText("connection", "Monitor offline");
+    element("connection").dataset.state = "offline";
+  } finally {
+    refreshButtons();
+    window.setTimeout(refresh, 1000);
+  }
+}
+
+for (const button of buttons) {
+  button.addEventListener("click", async () => {
+    const mode = button.dataset.mode;
+    settingScenario = true;
+    expectedState = null;
+    refreshButtons();
+    setFeedback("Changing scenario…");
+    try {
+      const response = await fetch("/api/demo/scenario", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode }),
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!response.ok) throw new Error("Scenario request failed");
+      expectedState = mode === "outage" ? "unavailable" : mode;
+      setFeedback("Scenario set. Waiting for the next probe.");
+    } catch {
+      setFeedback("Could not change the scenario. Check that qkd-mock is running.", true);
+    } finally {
+      settingScenario = false;
+      refreshButtons();
+    }
+  });
+}
+
+refresh();

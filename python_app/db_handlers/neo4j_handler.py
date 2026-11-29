@@ -1,6 +1,8 @@
+import os
+
 from py2neo import Graph, Node, Relationship
 
-graph = Graph("bolt://localhost:7687", auth=("neo4j", "password"))
+graph = Graph("bolt://localhost:7687", auth=("neo4j", os.environ["NEO4J_PASSWORD"]))
 
 def store_device_graph(device_id, network_id):
     device = Node("Device", id=device_id)

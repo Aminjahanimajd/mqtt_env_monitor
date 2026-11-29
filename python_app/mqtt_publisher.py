@@ -1,26 +1,36 @@
-import time
 import json
+import logging
+import os
 import random
+import signal
+from threading import Event
+
 import paho.mqtt.client as mqtt
 
-broker = "localhost"
-port = 1883
 
-client = mqtt.Client()
-client.connect(broker, port)
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    stop = Event()
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
 
-while True:
-    # Existing: publish temperature
-    temp = round(random.uniform(18.0, 30.0), 2)
-    payload = {"temperature": temp}
-    client.publish("sensor/temperature", json.dumps(payload))
-    print("Published to temperature topic:", payload)
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    client.connect_async(os.getenv("MQTT_HOST", "localhost"), int(os.getenv("MQTT_PORT", "1883")))
+    client.loop_start()
+    try:
+        while not stop.is_set():
+            if client.is_connected():
+                temperature = {"temperature": round(random.uniform(18.0, 30.0), 2)}
+                device = {"device_id": f"sensor_{random.randint(1, 5)}", "network_id": "env_net_1"}
+                for topic, payload in (("sensor/temperature", temperature), ("network/device", device)):
+                    result = client.publish(topic, json.dumps(payload))
+                    if result.rc == mqtt.MQTT_ERR_SUCCESS:
+                        logging.info("Published to %s: %s", topic, payload)
+            stop.wait(3)
+    finally:
+        client.disconnect()
+        client.loop_stop()
 
-    # New: publish device-network data
-    device_id = f"sensor_{random.randint(1, 5)}"
-    network_id = "env_net_1"
-    payload = {"device_id": device_id, "network_id": network_id}
-    client.publish("network/device", json.dumps(payload))
-    print("Published to network topic:", payload)
 
-    time.sleep(3)  # wait 3 seconds between messages
+if __name__ == "__main__":
+    main()

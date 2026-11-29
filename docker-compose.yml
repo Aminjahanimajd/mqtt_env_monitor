@@ -1,10 +1,53 @@
 services:
   mqtt:
-    image: eclipse-mosquitto
+    image: eclipse-mosquitto:2
     container_name: mqtt_broker
     ports:
-      - "1883:1883"
+      - "127.0.0.1:${MQTT_PORT:-1883}:1883"
     volumes:
       - ./mqtt_server/config:/mosquitto/config
       - ./mqtt_server/data:/mosquitto/data
       - ./mqtt_server/log:/mosquitto/log
+    healthcheck:
+      test: ["CMD", "mosquitto_pub", "-h", "127.0.0.1", "-t", "_health", "-n"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  dashboard:
+    profiles: ["demo"]
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    image: mqtt-env-monitor-demo
+    environment:
+      MQTT_HOST: mqtt
+      QKD_MOCK_URL: http://qkd-mock:8000
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8000}:8000"
+    depends_on:
+      mqtt:
+        condition: service_healthy
+      qkd-mock:
+        condition: service_started
+
+  qkd-mock:
+    profiles: ["demo"]
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    image: mqtt-env-monitor-demo
+    command: ["uvicorn", "dashboard.qkd_mock:app", "--host", "0.0.0.0", "--port", "8000"]
+
+  sensor-demo:
+    profiles: ["demo"]
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    image: mqtt-env-monitor-demo
+    command: ["python", "-m", "python_app.mqtt_publisher"]
+    environment:
+      MQTT_HOST: mqtt
+    depends_on:
+      mqtt:
+        condition: service_healthy
