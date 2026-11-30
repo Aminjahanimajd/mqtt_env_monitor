@@ -1,46 +1,148 @@
 <!doctype html>
-<html lang="en"><head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Experiment workbench · Edge &amp; QKD</title>
-  <link rel="icon" href="data:,"><link rel="stylesheet" href="/static/workbench.css">
-  <script type="module" src="/static/workbench.js"></script>
-</head>
-<body>
-  <header class="mast"><div class="wrap mast-inner"><a class="brand" href="/"><span class="mark" aria-hidden="true"></span>Edge &amp; QKD</a><nav><a href="/">Live monitor</a><a href="/docs">API docs</a></nav></div></header>
-  <main class="wrap">
-    <div class="identity"><span>Local simulation lab</span><div class="modes" role="group" aria-label="Workspace view"><button id="guided" aria-pressed="true">Guided</button><button id="advanced" aria-pressed="false">Advanced</button></div></div>
-    <h1>Experiment workbench</h1><p class="intro">Run an IoT and QKD service check. Follow what the recorder saw before, during and after an interruption.</p>
-    <div class="layout">
-      <section class="setup panel" aria-labelledby="setup-title"><h2 id="setup-title">Set up a run</h2>
-        <form id="recipe">
-          <label for="scenario">Test scenario</label><select id="scenario" name="scenario"><option value="link">Monitoring link interruption</option><option value="service">QKD service interruption</option><option value="reserve">Low key reserve</option><option value="normal">Normal operation</option></select>
-          <p id="scenario-hint" class="hint"></p>
-          <details id="custom"><summary>Customize run</summary>
-            <label for="name">Run name</label><input id="name" name="name" maxlength="80" required value="Service continuity test">
-            <label for="pair">Simulated endpoint pair</label><select id="pair"><option value="A">Alice A → Bob A</option><option value="B">Alice B → Bob B</option></select>
-            <label for="duration">Run duration</label><select id="duration"><option value="12">12 seconds</option><option value="24">24 seconds</option><option value="48">48 seconds</option></select>
-            <label class="check"><input type="checkbox" id="temperatures" checked> Include temperature values in evidence</label>
-          </details>
-          <div id="expert" hidden><h3>Recorder settings</h3>
-            <div class="fields"><div><label for="interval">Probe interval</label><select id="interval"><option value="1">1 second</option><option value="2">2 seconds</option><option value="4">4 seconds</option></select></div><div><label for="threshold">Low below (keys)</label><input id="threshold" type="number" value="8" min="1" max="64" required></div></div>
-            <p class="hint">The threshold classifies observed key counts. Optical fibre health requires a separate measurement.</p>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Experiment workbench · Edge &amp; QKD</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/static/workbench.css" />
+    <script type="module" src="/static/workbench.js"></script>
+  </head>
+  <body>
+    <header class="mast">
+      <div class="wrap mast-inner">
+        <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>Edge &amp; QKD</a>
+        <nav><a href="/">Live monitor</a><a href="/docs">API docs</a></nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="identity">
+        <span>Local simulation lab</span>
+        <div class="modes" role="group" aria-label="Workspace view">
+          <button id="guided" aria-pressed="true">Guided</button
+          ><button id="advanced" aria-pressed="false">Advanced</button>
+        </div>
+      </div>
+      <h1>Experiment workbench</h1>
+      <p class="intro">
+        Run an IoT and QKD service check. Follow what the recorder saw before, during and after an
+        interruption.
+      </p>
+      <div class="layout">
+        <section class="setup panel" aria-labelledby="setup-title">
+          <h2 id="setup-title">Set up a run</h2>
+          <form id="recipe">
+            <label for="scenario">Test scenario</label
+            ><select id="scenario" name="scenario">
+              <option value="link">Monitoring link interruption</option>
+              <option value="service">QKD service interruption</option>
+              <option value="reserve">Low key reserve</option>
+              <option value="normal">Normal operation</option>
+            </select>
+            <p id="scenario-hint" class="hint"></p>
+            <details id="custom">
+              <summary>Customize run</summary>
+              <label for="name">Run name</label
+              ><input id="name" name="name" maxlength="80" required value="Service continuity test" />
+              <label for="pair">Simulated endpoint pair</label
+              ><select id="pair">
+                <option value="A">Alice A → Bob A</option>
+                <option value="B">Alice B → Bob B</option>
+              </select>
+              <label for="duration">Run duration</label
+              ><select id="duration">
+                <option value="12">12 seconds</option>
+                <option value="24">24 seconds</option>
+                <option value="48">48 seconds</option>
+              </select>
+              <label class="check"
+                ><input type="checkbox" id="temperatures" checked /> Include temperature values in
+                evidence</label
+              >
+              <label class="check"
+                ><input type="checkbox" id="recorder_resources" /> Record recorder CPU time and memory</label
+              >
+            </details>
+            <div id="expert" hidden>
+              <h3>Recorder settings</h3>
+              <div class="fields">
+                <div>
+                  <label for="interval">Probe interval</label
+                  ><select id="interval">
+                    <option value="1">1 second</option>
+                    <option value="2">2 seconds</option>
+                    <option value="4">4 seconds</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="threshold">Low below (keys)</label
+                  ><input id="threshold" type="number" value="8" min="1" max="64" required />
+                </div>
+              </div>
+              <p class="hint">
+                The threshold classifies observed key counts. Optical fibre health requires a separate
+                measurement.
+              </p>
+            </div>
+            <p id="overrides" class="hint" hidden></p>
+            <div class="start">
+              <button type="submit" class="primary" id="launch">Start run</button
+              ><span id="draft-info"></span>
+            </div>
+          </form>
+          <p id="message" class="notice" role="status"></p>
+        </section>
+        <section class="panel evidence" aria-labelledby="evidence-title">
+          <div class="head">
+            <h2 id="evidence-title">Run evidence</h2>
+            <span id="status" class="badge">Ready</span>
           </div>
-          <p id="overrides" class="hint" hidden></p>
-          <div class="start"><button type="submit" class="primary" id="launch">Start run</button><span id="draft-info"></span></div>
-        </form>
-        <p id="message" class="notice" role="status"></p>
+          <p id="active-title" class="subtitle">Start a run or open a saved experiment.</p>
+          <div class="trace" aria-label="Experiment phases">
+            <div>Baseline</div>
+            <div id="mid-phase">Link interruption</div>
+            <div>Recovery</div>
+          </div>
+          <p id="trace-note" class="hint">Planned phases · equal observation windows</p>
+          <div class="metrics">
+            <div><span>QKD probes</span><strong id="probes">—</strong></div>
+            <div><span>MQTT received</span><strong id="mqtt">—</strong></div>
+            <div><span>Buffered probes</span><strong id="buffered">—</strong></div>
+          </div>
+          <p id="finding" class="finding">
+            The recorder captures status responses and numbered sensor readings.
+          </p>
+          <div class="actions" id="actions" hidden>
+            <button id="mark">Capture snapshot</button><button id="cancel">Cancel run</button
+            ><a id="json" download>Export JSON</a><a id="csv" download>Export CSV</a>
+          </div>
+          <details id="records" hidden>
+            <summary>Inspect observations</summary>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Elapsed</th>
+                    <th>Source</th>
+                    <th>Observation</th>
+                  </tr>
+                </thead>
+                <tbody id="observations"></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+      </div>
+      <section class="archive">
+        <div>
+          <h2>Saved experiments</h2>
+          <p class="hint">Select a run to inspect its recorded evidence and original settings.</p>
+        </div>
+        <label class="sr" for="history">Saved experiments</label
+        ><select id="history">
+          <option value="">Choose a run</option>
+        </select>
       </section>
-      <section class="panel evidence" aria-labelledby="evidence-title">
-        <div class="head"><h2 id="evidence-title">Run evidence</h2><span id="status" class="badge">Ready</span></div>
-        <p id="active-title" class="subtitle">Start a run or open a saved experiment.</p>
-        <div class="trace" aria-label="Experiment phases"><div>Baseline</div><div id="mid-phase">Link interruption</div><div>Recovery</div></div>
-        <p id="trace-note" class="hint">Planned phases · equal observation windows</p>
-        <div class="metrics"><div><span>QKD probes</span><strong id="probes">—</strong></div><div><span>MQTT received</span><strong id="mqtt">—</strong></div><div><span>Buffered probes</span><strong id="buffered">—</strong></div></div>
-        <p id="finding" class="finding">The recorder captures status responses and numbered sensor readings.</p>
-        <div class="actions" id="actions" hidden><button id="mark">Mark this moment</button><button id="cancel">Cancel run</button><a id="json" download>Export JSON</a><a id="csv" download>Export CSV</a></div>
-        <details id="records" hidden><summary>Inspect observations</summary><div class="scroll"><table><thead><tr><th>Elapsed</th><th>Source</th><th>Observation</th></tr></thead><tbody id="observations"></tbody></table></div></details>
-      </section>
-    </div>
-    <section class="archive"><div><h2>Saved experiments</h2><p class="hint">Select a run to inspect its recorded evidence and original settings.</p></div><label class="sr" for="history">Saved experiments</label><select id="history"><option value="">Choose a run</option></select></section>
-  </main>
-</body></html>
+    </main>
+  </body>
+</html>

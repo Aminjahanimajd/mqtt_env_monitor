@@ -1,0 +1,69 @@
+"""Run four short experiments on the local Compose demo and verify their evidence."""
+
+import argparse
+import csv
+from io import StringIO
+import json
+import time
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+from uuid import uuid4
+
+
+def check(condition, explanation):
+    if not condition:
+        raise AssertionError(explanation)
+
+
+def exercise(base):
+    for scenario in ("link", "service", "reserve", "normal"):
+        rid = str(uuid4())
+        url = f"{base.rstrip('/')}/api/runs/{rid}"
+        body = json.dumps({"name": f"Validation · {scenario}", "scenario": scenario, "pair": "B",
+                           "duration": 12, "interval": 1, "threshold": 8}).encode()
+        request = Request(url, body, {"Content-Type": "application/json"}, method="PUT")
+        with urlopen(request, timeout=5) as response:
+            check(json.load(response)["state"] == "running", "Recorder must start")
+        with urlopen(request, timeout=5) as response:
+            check(json.load(response)["id"] == rid, "Retry must return the original run")
+        with urlopen(Request(url + "/mark", method="POST"), timeout=5) as response:
+            check(response.status == 200, "Manual capture must be accepted")
+
+        offline = False
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            try:
+                with urlopen(url, timeout=4) as response:
+                    report = json.load(response)
+            except HTTPError as error:
+                if error.code != 503 or scenario != "link":
+                    raise
+                offline = True
+            else:
+                if report["state"] == "completed":
+                    break
+            time.sleep(0.3)
+        else:
+            raise AssertionError("Timed out waiting for a completed run")
+
+        summary = report["summary"]
+        check((scenario == "link") == offline, "Evidence endpoint availability mismatched the fixture")
+        check(summary["observed_probes"] == summary["expected_probes"] == 12, "Incomplete probe series")
+        check(summary["mqtt_received"] > 0, "No real MQTT delivery observed")
+        check(summary["unknown_probes"] == 0, "Unexpected transport or payload failure")
+        for key, expected in (("buffered_probes", "link"), ("service_errors", "service"), ("low_reserve", "reserve")):
+            check((summary[key] > 0) == (scenario == expected), f"{key} mismatch")
+        check(report["optical_health"] == "unknown", "Optical health must remain unmeasured")
+        with urlopen(url + "/export/json", timeout=4) as response:
+            check(json.load(response) == report, "Archived JSON must match the run snapshot")
+        with urlopen(url + "/export/csv", timeout=4) as response:
+            rows = list(csv.DictReader(StringIO(response.read().decode())))
+        check(len(rows) == len(report["evidence"]), "CSV must contain every recorded observation")
+        check(all(row["run_id"] == rid for row in rows), "Unexpected run in CSV")
+        print(scenario, rid, summary, flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--url", default="http://127.0.0.1:8000")
+    exercise(parser.parse_args().url)

@@ -31,6 +31,7 @@ class Recipe(BaseModel):
     interval: Literal[1, 2, 4] = 1
     threshold: int = Field(default=8, ge=1, le=64, strict=True)
     temperatures: bool = True
+    recorder_resources: bool = False
 
 
 def utc():
@@ -39,6 +40,38 @@ def utc():
 
 def middle(seconds, duration):
     return duration / 3 <= seconds < 2 * duration / 3
+
+
+def local_resources(root=Path("/sys/fs/cgroup")):
+    """Raw cumulative CPU time and current memory for the recorder's cgroup v2."""
+    try:
+        stats = dict(line.split() for line in (root / "cpu.stat").read_text().splitlines())
+        cpu = int(stats["usage_usec"])
+    except (OSError, ValueError, KeyError):
+        cpu = None
+    try:
+        memory = int((root / "memory.current").read_text())
+    except (OSError, ValueError):
+        memory = None
+    return {"recorder_cpu_usec": cpu, "recorder_memory_bytes": memory}
+
+
+def delivery_counts(rows):
+    streams = {}
+    received = duplicates = unnumbered = 0
+    for row in rows:
+        if row["kind"] != "mqtt":
+            continue
+        received += 1
+        if row["sequence"] is None:
+            unnumbered += 1
+            continue
+        seen = streams.setdefault(row["stream_id"], set())
+        duplicates += row["sequence"] in seen
+        seen.add(row["sequence"])
+    internal_gaps = sum(max(seen) - min(seen) + 1 - len(seen) for seen in streams.values())
+    return {"mqtt_received": received, "mqtt_duplicates": duplicates, "mqtt_unnumbered": unnumbered,
+            "mqtt_missing_within_observed_sequences": internal_gaps}
 
 
 class Recorder:
@@ -63,6 +96,7 @@ class Recorder:
         self.active = None
         self.task = None
         self.last_marker = None
+        self.last_probe = None
 
     def get(self, rid):
         row = self.db.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
@@ -90,6 +124,7 @@ class Recorder:
         self.started = monotonic()
         self.stop_state = "interrupted"
         self.last_marker = None
+        self.last_probe = None
         self.task = asyncio.create_task(self.collect(rid, recipe, self.sensor.cursor()))
         return self.get(rid)
 
@@ -141,9 +176,12 @@ class Recorder:
                 latency = round((perf_counter() - start) * 1000, 2)
                 with self.db:
                     cursor, broker = self.capture_sensor(rid, cursor, recipe.temperatures)
+                    resources = local_resources() if recipe.recorder_resources else {}
                     self.record(rid, "probe", scheduled_s=tick, request_elapsed_s=round(elapsed, 3), http_status=code,
                                 stored_keys=keys, response_ms=latency, outcome=result, broker=broker,
-                                observation_path="local_buffer" if during and recipe.scenario=="link" else "online")
+                                observation_path="local_buffer" if during and recipe.scenario=="link" else "online",
+                                **resources)
+                self.last_probe = tick
             await asyncio.sleep(max(0, self.started + recipe.duration - monotonic()))
             state = "completed"
         except asyncio.CancelledError:
@@ -170,8 +208,8 @@ class Recorder:
                 "source": {"qkd": f"simulated Alice {recipe['pair']} / Bob {recipe['pair']}",
                            "mqtt": "sensor/temperature, synthetic publisher via Mosquitto",
                            "timing": "recorder monotonic elapsed time and UTC observation timestamps"},
-                "summary": {"expected_probes": recipe["duration"] // recipe["interval"],
-                            "observed_probes": len(probes), "mqtt_received": sum(r["kind"]=="mqtt" for r in rows),
+                "summary": {**delivery_counts(rows), "expected_probes": recipe["duration"] // recipe["interval"],
+                            "observed_probes": len(probes),
                             "buffered_probes": sum(r["observation_path"]=="local_buffer" for r in probes),
                             "service_errors": sum(r["outcome"]=="service_error" for r in probes),
                             "low_reserve": sum(r["outcome"]=="low_reserve" for r in probes),
@@ -232,8 +270,14 @@ async def mark(run_id: UUID):
         raise HTTPException(409, "Capture is available during a running experiment.")
     second = int(monotonic()-rec.started)
     if second != rec.last_marker:
+        sensor = rec.sensor.snapshot()
+        latest = sensor["latest"]
         with rec.db:
-            rec.record(rid, "marker", reason="Manual capture bookmark")
+            rec.record(rid, "marker", reason="Manual snapshot", broker=sensor["broker_state"],
+                       sensor_state=sensor["state"], received_at=latest["received_at"].isoformat() if latest else None,
+                       stream_id=latest["stream_id"] if latest else None, sequence=latest["sequence"] if latest else None,
+                       temperature_c=latest["temperature_c"] if latest and run["recipe"]["temperatures"] else None,
+                       last_probe_s=rec.last_probe)
         rec.last_marker = second
     return {"marked": True}
 
@@ -274,7 +318,8 @@ async def export(run_id: UUID, format: Literal["csv", "json"]):
     output = StringIO()
     fields = ["run_id", "pair", "scenario", "kind", "at", "elapsed_s", "received_at", "stream_id", "sequence",
               "temperature_c", "scheduled_s", "request_elapsed_s", "http_status", "stored_keys", "response_ms", "outcome",
-              "broker", "observation_path", "stream", "count", "reason"]
+              "broker", "observation_path", "stream", "count", "reason", "sensor_state", "last_probe_s",
+              "recorder_cpu_usec", "recorder_memory_bytes"]
     writer = csv.DictWriter(output, fieldnames=fields)
     writer.writeheader()
     for row in report["evidence"]:

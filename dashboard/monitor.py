@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 import json
 import logging
 from math import isfinite
+import re
 from threading import Lock
 from time import monotonic
 
@@ -74,7 +75,8 @@ class SensorMonitor:
 
         stream_id = payload.get("stream_id")
         sequence = payload.get("sequence")
-        if not isinstance(stream_id, str) or len(stream_id) > 64 or type(sequence) is not int or sequence < 1:
+        if (not isinstance(stream_id, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}", stream_id)
+                or type(sequence) is not int or not 1 <= sequence <= (1 << 53) - 1):
             stream_id = sequence = None
         with self._lock:
             reading = Reading(float(value), datetime.now(UTC), stream_id, sequence)

@@ -14,6 +14,27 @@ docker compose --profile demo up --build -d
 
 Open **http://127.0.0.1:8000**. The first temperature reading usually appears within a few seconds. The MQTT broker and dashboard are published on loopback. The QKD simulator is on the Compose network.
 
+### Experiment workbench
+
+Open [the experiment workbench](http://127.0.0.1:8000/workbench) or follow **Experiment workbench** in the monitor header. Run **Monitoring link interruption**, then **QKD service interruption**, and compare their exports. This local demonstrator is designed around edge IoT and QKD service monitoring in the AI-PHOQUS role. All endpoint pairs and injected failures are simulated. The publisher sends synthetic readings through a real Mosquitto broker. [AI-PHOQUS work packages](https://www.ai-phoqus.eu/work-packages/)
+
+1. Choose a scenario. In either view, **Customize run** lets you name it, select an Alice/Bob pair and duration, and choose whether to record temperatures and the recorder container's resource counters.
+2. Switch to **Advanced** to set the probe interval and low-reserve threshold. Switching views keeps the draft. Starting a run freezes its settings and directs the separate recorder to probe the QKD fixture over HTTP. The four scenarios are normal operation, interrupted access to the recorder, service HTTP errors and low key reserve.
+3. Use **Capture snapshot** during recording to save the last sensor observation, its timestamp, broker state and a reference to the most recent completed probe. **Cancel run** preserves the evidence already recorded. Closing the browser or restarting the dashboard allows the recorder to continue.
+4. Inspect a saved run and export **JSON** for its recipe, sources, timing, completeness and raw observations, or **CSV** for event-level analysis. Rows carry UTC timestamps and elapsed seconds. Response times use the recorder's monotonic clock. A missing HTTP response differs from a recorded HTTP 503. Optical fibre health remains unknown in both cases.
+
+During the middle third of the monitoring-link scenario, the recorder rejects experiment evidence reads, exports and control requests with HTTP 503. It still probes the QKD simulator, consumes MQTT and commits evidence locally. After reconnection the dashboard reads back the stored interval. This exercises an application-level interruption on the local Docker network. During the service-interruption scenario, the QKD fixture itself returns HTTP 503 while the evidence channel remains available.
+
+The recorder stores runs in SQLite on the named Compose volume `experiment-records`. Restarting the recorder preserves committed rows and marks any unfinished run as interrupted. One recorder accepts one active job, lists the latest 100 runs, and caps its archive at 500. Keep the run ID or export for older experiments. An explicit `DELETE /api/runs/{run_id}` removes a finished run. Ordinary `docker compose down` preserves the volume. Cache and sample limits apply to this local single-node demo.
+
+Source sequence numbers identify gaps between the first and last observed numbers for each publisher session. Edge-of-run losses require a separate publisher log. Optional cgroup v2 counters report cumulative CPU microseconds and current memory bytes visible to the recorder container, with null values on unsupported systems.
+
+Run the end-to-end check with the demo running. It records four 12-second scenarios, exercises duplicate start requests and manual capture, checks the interruption/recovery evidence, and validates both export formats. The test leaves the four runs in the archive for inspection.
+
+```sh
+python tests/smoke_workbench.py
+```
+
 If port 1883 or 8000 is already in use, set `MQTT_PORT` or `DASHBOARD_PORT` before running Compose. For example, in PowerShell:
 
 ```powershell
