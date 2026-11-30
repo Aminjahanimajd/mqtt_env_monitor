@@ -316,6 +316,11 @@ h3 {
 .trace .seen {
   border-color: #387561;
 }
+.trace div[data-detail]::after {
+  content: attr(data-detail);
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
 .trace .buffer {
   border-color: #b77a30;
 }

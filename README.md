@@ -16,6 +16,8 @@ Open **http://127.0.0.1:8000**. The first temperature reading usually appears wi
 
 ### Experiment workbench
 
+![A completed monitoring link experiment with 12 recorded probes, including four buffered during the interruption](docs/workbench-demo.png)
+
 Open [the experiment workbench](http://127.0.0.1:8000/workbench) or follow **Experiment workbench** in the monitor header. Run **Monitoring link interruption**, then **QKD service interruption**, and compare their exports. This local demonstrator is designed around edge IoT and QKD service monitoring in the AI-PHOQUS role. All endpoint pairs and injected failures are simulated. The publisher sends synthetic readings through a real Mosquitto broker. [AI-PHOQUS work packages](https://www.ai-phoqus.eu/work-packages/)
 
 1. Choose a scenario. In either view, **Customize run** lets you name it, select an Alice/Bob pair and duration, and choose whether to record temperatures and the recorder container's resource counters.

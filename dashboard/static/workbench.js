@@ -101,7 +101,7 @@ for (const mode of ["guided", "advanced"])
       }
     }
     advanced = mode === "advanced";
-    setup();
+    paint();
     save();
   });
 byId("recipe").addEventListener(
@@ -182,6 +182,10 @@ function describe(row) {
       row.stored_keys === null ? "" : row.stored_keys + " keys",
       row.response_ms + " ms",
       row.observation_path === "local_buffer" ? "Buffered locally" : "",
+      advanced && Number.isFinite(row.recorder_memory_bytes)
+        ? (row.recorder_memory_bytes / 1048576).toFixed(1) + " MiB recorder memory" : "",
+      advanced && Number.isFinite(row.recorder_cpu_usec)
+        ? (row.recorder_cpu_usec / 1000000).toFixed(3) + " s cumulative recorder CPU" : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -258,6 +262,7 @@ function paint() {
         : seen.length
           ? "seen"
           : "";
+      el.dataset.detail = seen.length + (seen.length === 1 ? " probe" : " probes");
     });
     byId("trace-note").textContent =
       "Each phase spans " + options.duration / 3 + " s · coloured segments contain recorded probes";
@@ -288,7 +293,10 @@ function paint() {
       ? "Retrieving recorded evidence…"
       : "Start a run or open a saved experiment.";
     for (const id of ["probes", "mqtt", "buffered"]) byId(id).textContent = "—";
-    document.querySelectorAll(".trace div").forEach((el) => (el.className = ""));
+    document.querySelectorAll(".trace div").forEach((el) => {
+      el.className = "";
+      delete el.dataset.detail;
+    });
     byId("mid-phase").textContent = phases[recipe().scenario];
     byId("trace-note").textContent = "Planned phases · equal observation windows";
     byId("finding").textContent = "The recorder captures status responses and numbered sensor readings.";
