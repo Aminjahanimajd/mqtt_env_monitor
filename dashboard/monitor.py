@@ -24,12 +24,15 @@ LOGGER = logging.getLogger(__name__)
 class Reading:
     temperature_c: float
     received_at: datetime
+    stream_id: str | None = None
+    sequence: int | None = None
 
 
 class SensorMonitor:
     def __init__(self):
         self._lock = Lock()
         self._readings = deque(maxlen=HISTORY_LIMIT)
+        self._total = 0
         self._last_received_tick = None
         self._broker_state = "connecting"
 
@@ -69,10 +72,26 @@ class SensorMonitor:
             LOGGER.debug("Ignored an invalid temperature message")
             return
 
-        reading = Reading(temperature_c=float(value), received_at=datetime.now(UTC))
+        stream_id = payload.get("stream_id")
+        sequence = payload.get("sequence")
+        if not isinstance(stream_id, str) or len(stream_id) > 64 or type(sequence) is not int or sequence < 1:
+            stream_id = sequence = None
         with self._lock:
+            reading = Reading(float(value), datetime.now(UTC), stream_id, sequence)
             self._readings.append(reading)
+            self._total += 1
             self._last_received_tick = monotonic()
+
+    def cursor(self):
+        with self._lock:
+            return self._total
+
+    def read_since(self, cursor):
+        with self._lock:
+            count = self._total - cursor
+            retained = min(count, len(self._readings))
+            readings = list(self._readings)[-retained:] if retained else []
+            return self._total, readings, count - retained, self._broker_state
 
     def snapshot(self):
         with self._lock:

@@ -1,0 +1,194 @@
+const byId = id => document.getElementById(id);
+const storageKey = "edge-qkd.workbench.v1";
+function remembered() {
+  try { return JSON.parse(localStorage.getItem(storageKey)) || {}; }
+  catch { return {}; }
+}
+const prefs = remembered();
+const phases = {link:"Link interruption", service:"Service interruption", reserve:"Low reserve", normal:"Steady operation"};
+const hints = {
+  link:"The recorder keeps probing locally while the dashboard loses access to its run evidence.",
+  service:"The simulated QKD endpoint returns an error while the monitoring connection stays available.",
+  reserve:"The simulated endpoint continues responding with a smaller key reserve.",
+  normal:"Observe the sensor stream and QKD service with no scheduled interruption."
+};
+const choices = ["name","scenario","pair","duration","interval","threshold","temperatures"];
+let advanced = prefs.advanced === true, selected = prefs.selected || "", report = null;
+let requestVersion = 0, busy = false, liveId = "", retry = prefs.retry || null;
+let readUnavailable = false, lastHistory = 0;
+function recipe() {
+  return {name:byId("name").value.trim(), scenario:byId("scenario").value, pair:byId("pair").value,
+    duration:Number(byId("duration").value), interval:Number(byId("interval").value),
+    threshold:Number(byId("threshold").value), temperatures:byId("temperatures").checked};
+}
+function save() {
+  try { localStorage.setItem(storageKey, JSON.stringify({advanced,selected,draft:recipe(),retry})); }
+  catch { /* Browser storage may be unavailable. Runs persist on the recorder. */ }
+}
+for (const key of choices) {
+  const el=byId(key), val=prefs.draft?.[key];
+  if (val == null) continue;
+  if (el.type==="checkbox") el.checked=val===true;
+  else if (el.tagName!=="SELECT" || [...el.options].some(o=>o.value===String(val))) el.value=val;
+}
+function setup() {
+  const draft=recipe();
+  byId("expert").hidden=!advanced;
+  byId("guided").setAttribute("aria-pressed",String(!advanced));
+  byId("advanced").setAttribute("aria-pressed",String(advanced));
+  byId("scenario-hint").textContent=hints[draft.scenario];
+  byId("draft-info").textContent="Pair "+draft.pair+" · "+draft.duration+" s";
+  const changes=[];
+  if (draft.interval!==1) changes.push("probe every "+draft.interval+" s");
+  if (draft.threshold!==8) changes.push("low below "+draft.threshold+" keys");
+  byId("overrides").hidden=advanced || !changes.length;
+  byId("overrides").textContent="Advanced settings · "+changes.join(" · ");
+  byId("launch").disabled=busy || Boolean(liveId);
+  if (!selected) byId("mid-phase").textContent=phases[draft.scenario];
+}
+for (const key of choices) byId(key).addEventListener("input",()=>{setup();save();});
+for (const mode of ["guided","advanced"]) byId(mode).addEventListener("click",()=>{
+  advanced=mode==="advanced";setup();save();
+});
+function message(text) { byId("message").textContent=text; }
+async function api(path, options={}) {
+  const response=await fetch(path,{cache:"no-store",signal:AbortSignal.timeout(6000),...options});
+  if (!response.ok) {
+    const body=await response.json().catch(()=>({}));
+    const err=new Error(typeof body.detail==="string"?body.detail:"Request failed ("+response.status+").");
+    err.status=response.status;throw err;
+  }
+  return response.json();
+}
+function setStatus(text,warn=false) {
+  byId("status").textContent=text;byId("status").dataset.warn=String(warn);
+}
+function describe(row) {
+  if (row.kind==="probe") {
+    const status=row.http_status===null?"No HTTP response":"HTTP "+row.http_status;
+    return [status,row.stored_keys===null?"":row.stored_keys+" keys",row.response_ms+" ms",
+      row.observation_path==="local_buffer"?"Buffered locally":""].filter(Boolean).join(" · ");
+  }
+  if (row.kind==="mqtt") return [row.sequence===null?"Unnumbered":"Message "+row.sequence,
+    row.temperature_c===null?"":row.temperature_c+" °C"].filter(Boolean).join(" · ");
+  return row.reason;
+}
+function finding(r) {
+  const s=r.summary, statements=[];
+  if (s.buffered_probes) statements.push(s.buffered_probes+" QKD probe(s) were recorded during the monitoring interruption.");
+  if (s.service_errors) statements.push(s.service_errors+" QKD probe(s) returned an HTTP error.");
+  if (s.low_reserve) statements.push(s.low_reserve+" observation(s) fell below the selected key threshold.");
+  if (s.unknown_probes) statements.push(s.unknown_probes+" probe(s) had no usable status response.");
+  if (!statements.length && s.observed_probes) statements.push("All recorded QKD checks returned an available reserve.");
+  if (r.state!=="running" && s.observed_probes<s.expected_probes) statements.push("The planned probe series is incomplete.");
+  if (s.local_mqtt_overflow) statements.push(s.local_mqtt_overflow+" MQTT readings exceeded the local buffer.");
+  if (r.state!=="running" && !s.mqtt_received) statements.push("No sensor messages were observed during this run.");
+  return statements.join(" ") || "Waiting for the first observation.";
+}
+function paint() {
+  const r=report;
+  byId("actions").hidden=!r || readUnavailable;
+  byId("records").hidden=!r;
+  if (r) {
+    const options=r.recipe, s=r.summary;
+    byId("active-title").textContent=options.name+" · Pair "+options.pair+" · "+options.duration+" s · every "+options.interval+" s · low below "+options.threshold+" keys";
+    byId("probes").textContent=s.observed_probes+" / "+s.expected_probes;
+    byId("mqtt").textContent=s.mqtt_received;byId("buffered").textContent=s.buffered_probes;
+    byId("mid-phase").textContent=phases[options.scenario];
+    const probes=r.evidence.filter(e=>e.kind==="probe");
+    [...document.querySelectorAll(".trace div")].forEach((el,i)=>{
+      const seen=probes.filter(p=>Math.min(2,Math.floor(3*p.scheduled_s/options.duration))===i);
+      el.className=seen.some(p=>p.observation_path==="local_buffer")?"buffer":seen.length?"seen":"";
+    });
+    byId("trace-note").textContent="Each phase spans "+options.duration/3+" s · coloured segments contain recorded probes";
+    byId("finding").textContent=finding(r);
+    for (const fmt of ["json","csv"]) byId(fmt).href="/api/runs/"+r.id+"/export/"+fmt;
+    for (const id of ["mark","cancel"]) {byId(id).hidden=r.state!=="running";byId(id).disabled=busy;}
+    if (byId("records").open) {
+      const rows=r.evidence.slice().reverse().map(e=>{
+        const tr=document.createElement("tr");
+        for (const v of [e.elapsed_s.toFixed(2)+" s",e.kind,describe(e)]) tr.insertCell().textContent=v;
+        return tr;
+      });
+      byId("observations").replaceChildren(...rows);
+    }
+    setStatus(r.state.charAt(0).toUpperCase()+r.state.slice(1),["cancelled","interrupted"].includes(r.state));
+  } else {
+    byId("active-title").textContent=selected?"Retrieving recorded evidence…":"Start a run or open a saved experiment.";
+    for (const id of ["probes","mqtt","buffered"]) byId(id).textContent="—";
+    document.querySelectorAll(".trace div").forEach(el=>el.className="");
+    byId("mid-phase").textContent=phases[recipe().scenario];
+    byId("trace-note").textContent="Planned phases · equal observation windows";
+    byId("finding").textContent="The recorder captures status responses and numbered sensor readings.";
+    setStatus(selected?"Loading":"Ready");
+  }
+  if (readUnavailable) {
+    setStatus("Link unavailable",true);
+    byId("finding").textContent="Run evidence is unreachable. Previously displayed observations are stale. Reconnecting automatically.";
+  }
+  setup();
+}
+byId("records").addEventListener("toggle",paint);
+function select(id) {
+  selected=id;report=null;readUnavailable=false;requestVersion++;save();paint();
+}
+async function read() {
+  if (!selected) return;
+  const id=selected, version=++requestVersion;
+  try {
+    const data=await api("/api/runs/"+id);
+    if (version!==requestVersion) return;
+    report=data;readUnavailable=false;
+    if (data.state==="running") liveId=id;
+    else if (liveId===id) {liveId="";lastHistory=0;}
+  } catch(err) {
+    if (version!==requestVersion) return;
+    if (err.status===404) {select("");message("The selected run is no longer available.");return;}
+    readUnavailable=true;
+  }
+  paint();
+}
+async function history() {
+  const runs=await api("/api/runs"), box=byId("history");
+  liveId=runs.find(r=>r.state==="running")?.id || "";
+  box.replaceChildren(new Option("Choose a run",""));
+  runs.forEach(r=>box.add(new Option(new Date(r.started).toLocaleTimeString()+" · "+r.recipe.name+" · "+r.state,r.id)));
+  if (selected && !runs.some(r=>r.id===selected)) box.add(new Option("Selected run",selected));
+  box.value=selected;
+  setup();
+}
+byId("history").addEventListener("change",e=>{select(e.target.value);read();});
+byId("recipe").addEventListener("submit",async e=>{
+  e.preventDefault();
+  if (busy || liveId) return;
+  const config=recipe();
+  if (!config.name) {byId("custom").open=true;byId("name").focus();message("Give the run a name.");return;}
+  if (!retry || JSON.stringify(retry.recipe)!==JSON.stringify(config)) retry={id:crypto.randomUUID(),recipe:config};
+  save();busy=true;setup();message("Starting recorder…");
+  try {
+    const r=await api("/api/runs/"+retry.id,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(config)});
+    retry=null;liveId=r.state==="running"?r.id:"";select(r.id);message("Run saved. You can close this page while recording.");
+    await read();await history();
+  } catch(err) {message(err.message);if(err.status && err.status<500) retry=null;}
+  finally {busy=false;save();setup();}
+});
+for (const action of ["mark","cancel"]) byId(action).addEventListener("click",async()=>{
+  if (busy || !selected) return;
+  busy=true;paint();
+  try {
+    await api("/api/runs/"+selected+"/"+action,{method:"POST"});
+    message(action==="mark"?"Bookmark saved with its recorder timestamp.":"Run cancelled. Collected evidence is available.");
+    await read();
+  } catch(err) {message(err.message);}
+  finally {busy=false;paint();}
+});
+async function poll() {
+  try {
+    if (Date.now()-lastHistory>5000) {await history();lastHistory=Date.now();if (!selected && liveId) select(liveId);}
+    if (selected && (!report || report.state==="running" || readUnavailable)) await read();
+  } catch {
+    if (selected) {readUnavailable=true;paint();}
+    else message("Recorder unreachable. Reconnecting…");
+  } finally {window.setTimeout(poll,1000);}
+}
+setup();paint();poll();

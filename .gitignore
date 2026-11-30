@@ -2,5 +2,6 @@ __pycache__/
 *.py[cod]
 .venv/
 .env
+run-data/
 mqtt_server/data/
 mqtt_server/log/

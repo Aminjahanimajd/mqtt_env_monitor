@@ -9,6 +9,8 @@ import logging
 import os
 from pathlib import Path
 from time import monotonic, perf_counter
+from typing import Literal
+from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
@@ -17,6 +19,7 @@ import httpx
 
 from dashboard.monitor import KeyStatus, QkdMonitor, SensorMonitor, StatusEvent
 from dashboard.qkd_mock import Scenario
+from dashboard.recorder import Recipe
 
 
 STATIC = Path(__file__).with_name("static")
@@ -52,10 +55,12 @@ async def lifespan(app: FastAPI):
             base_url=os.getenv("QKD_MOCK_URL", "http://127.0.0.1:8001"),
             timeout=httpx.Timeout(1.5, connect=0.75),
             trust_env=False,
-        ) as http:
+        ) as http, httpx.AsyncClient(base_url=os.getenv("RECORDER_URL", "http://127.0.0.1:8002"),
+                                     timeout=4, trust_env=False) as recorder_http:
             app.state.sensor = sensor
             app.state.qkd = qkd
             app.state.qkd_http = http
+            app.state.recorder_http = recorder_http
             poller = create_task(poll_qkd(http, qkd))
             try:
                 yield
@@ -75,6 +80,53 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 @app.get("/", include_in_schema=False)
 async def home():
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/workbench", include_in_schema=False)
+async def workbench():
+    return FileResponse(STATIC / "workbench.html", headers={"Cache-Control": "no-cache"})
+
+
+async def recorder_request(request, method, path, **kwargs):
+    try:
+        result = await request.app.state.recorder_http.request(method, path, **kwargs)
+    except httpx.RequestError as exc:
+        raise HTTPException(503, "Recorder unreachable. The last observed state may be stale.") from exc
+    headers = {"Cache-Control": "no-store"}
+    if "content-disposition" in result.headers:
+        headers["Content-Disposition"] = result.headers["content-disposition"]
+    return Response(content=result.content, status_code=result.status_code,
+                    media_type=result.headers.get("content-type"), headers=headers)
+
+
+@app.get("/api/runs")
+async def list_runs(request: Request):
+    return await recorder_request(request, "GET", "/runs")
+
+
+@app.put("/api/runs/{run_id}")
+async def start_run(run_id: UUID, recipe: Recipe, request: Request):
+    return await recorder_request(request, "PUT", f"/runs/{run_id}", json=recipe.model_dump())
+
+
+@app.get("/api/runs/{run_id}")
+async def read_run(run_id: UUID, request: Request):
+    return await recorder_request(request, "GET", f"/runs/{run_id}")
+
+
+@app.post("/api/runs/{run_id}/{action}")
+async def run_action(run_id: UUID, action: Literal["mark", "cancel"], request: Request):
+    return await recorder_request(request, "POST", f"/runs/{run_id}/{action}")
+
+
+@app.get("/api/runs/{run_id}/export/{format}")
+async def export_run(run_id: UUID, format: Literal["csv", "json"], request: Request):
+    return await recorder_request(request, "GET", f"/runs/{run_id}/export/{format}")
+
+
+@app.delete("/api/runs/{run_id}")
+async def delete_run(run_id: UUID, request: Request):
+    return await recorder_request(request, "DELETE", f"/runs/{run_id}")
 
 
 @app.get("/health")

@@ -31,3 +31,11 @@ async def status():
 async def set_scenario(scenario: Scenario):
     app.state.mode = scenario.mode
     return scenario
+
+
+@app.get("/fixtures/{pair}/status")
+async def fixture_status(pair: Literal["A", "B"], mode: ScenarioName = "healthy"):
+    """Each experiment chooses an isolated, simulated status response for its pair."""
+    if mode == "outage":
+        raise HTTPException(503, "Simulated service interruption")
+    return {"stored_key_count": SCENARIO_KEY_COUNTS[mode], "max_key_count": MOCK_CAPACITY}
