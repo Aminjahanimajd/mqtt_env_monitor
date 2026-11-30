@@ -32,6 +32,7 @@ class Recipe(BaseModel):
     threshold: int = Field(default=8, ge=1, le=64, strict=True)
     temperatures: bool = True
     recorder_resources: bool = False
+    minimum_messages: int = Field(default=1, ge=0, le=10000, strict=True)
 
 
 def utc():
@@ -111,7 +112,7 @@ class Recorder:
     def start(self, rid, recipe):
         previous = self.db.execute("SELECT recipe FROM runs WHERE id=?", (rid,)).fetchone()
         if previous:
-            if json.loads(previous["recipe"]) != recipe.model_dump():
+            if Recipe.model_validate_json(previous["recipe"]) != recipe:
                 raise HTTPException(409, "This request ID already belongs to another recipe.")
             return self.get(rid)
         if self.active:
@@ -204,11 +205,18 @@ class Recorder:
         self.guard_read_link(rid, recipe)
         rows = [json.loads(r[0]) for r in self.db.execute("SELECT body FROM evidence WHERE run=? ORDER BY ordinal", (rid,))]
         probes = [r for r in rows if r["kind"] == "probe"]
+        counts = delivery_counts(rows)
+        minimum = recipe.get("minimum_messages", 1)
+        full_series = len(probes) == recipe["duration"] // recipe["interval"]
+        assertion = "pending" if run["state"] == "running" else "incomplete"
+        if run["state"] == "completed":
+            assertion = "passed" if counts["mqtt_received"] >= minimum and full_series else "failed"
         return {**run, "schema_version": 1, "simulated": True, "optical_health": "unknown",
+                "capture_test": {"result": assertion, "minimum_mqtt_receipts": minimum, "full_probe_series": full_series},
                 "source": {"qkd": f"simulated Alice {recipe['pair']} / Bob {recipe['pair']}",
                            "mqtt": "sensor/temperature, synthetic publisher via Mosquitto",
                            "timing": "recorder monotonic elapsed time and UTC observation timestamps"},
-                "summary": {**delivery_counts(rows), "expected_probes": recipe["duration"] // recipe["interval"],
+                "summary": {**counts, "expected_probes": recipe["duration"] // recipe["interval"],
                             "observed_probes": len(probes),
                             "buffered_probes": sum(r["observation_path"]=="local_buffer" for r in probes),
                             "service_errors": sum(r["outcome"]=="service_error" for r in probes),

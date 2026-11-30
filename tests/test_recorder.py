@@ -24,6 +24,7 @@ class RecorderTests(TestCase):
             try:
                 report = reopened.report("run")
                 self.assertEqual(report["state"], "interrupted")
+                self.assertEqual(report["capture_test"]["result"], "incomplete")
                 self.assertEqual(report["evidence"], [{"kind": "marker"}])
                 self.assertEqual(report["summary"]["expected_probes"], 12)
                 self.assertEqual(reopened.start("run", Recipe())["state"], "interrupted")

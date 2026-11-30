@@ -63,6 +63,12 @@
                 ><input type="checkbox" id="recorder_resources" /> Record recorder CPU time and memory</label
               >
             </details>
+            <details>
+              <summary>Reusable test recipe</summary>
+              <label for="recipe-file">Load a JSON recipe or a previous run export</label>
+              <input type="file" id="recipe-file" accept=".json,application/json" />
+              <button type="button" id="save-recipe">Download draft recipe</button>
+            </details>
             <div id="expert" hidden>
               <h3>Recorder settings</h3>
               <div class="fields">
@@ -83,6 +89,10 @@
                 The threshold classifies observed key counts. Optical fibre health requires a separate
                 measurement.
               </p>
+            </div>
+            <div id="advanced-assertion" hidden>
+              <label for="minimum_messages">Minimum MQTT receipts to pass</label>
+              <input type="number" id="minimum_messages" value="1" min="0" max="10000" required />
             </div>
             <p id="overrides" class="hint" hidden></p>
             <div class="start">
@@ -116,6 +126,7 @@
             <button id="mark">Capture snapshot</button><button id="cancel">Cancel run</button
             ><a id="json" download>Export JSON</a><a id="csv" download>Export CSV</a>
           </div>
+          <p id="test-result" class="hint" hidden></p>
           <details id="records" hidden>
             <summary>Inspect observations</summary>
             <div class="scroll">

@@ -104,6 +104,12 @@ async def list_runs(request: Request):
     return await recorder_request(request, "GET", "/runs")
 
 
+@app.post("/api/recipes/validate", response_model=Recipe)
+async def validate_recipe(recipe: Recipe):
+    """Validate a declarative JSON experiment without starting a run."""
+    return recipe
+
+
 @app.put("/api/runs/{run_id}")
 async def start_run(run_id: UUID, recipe: Recipe, request: Request):
     return await recorder_request(request, "PUT", f"/runs/{run_id}", json=recipe.model_dump())

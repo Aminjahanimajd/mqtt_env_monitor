@@ -20,7 +20,8 @@ def exercise(base):
         rid = str(uuid4())
         url = f"{base.rstrip('/')}/api/runs/{rid}"
         body = json.dumps({"name": f"Validation · {scenario}", "scenario": scenario, "pair": "B",
-                           "duration": 12, "interval": 1, "threshold": 8}).encode()
+                           "duration": 12, "interval": 1, "threshold": 8, "recorder_resources": True,
+                           "minimum_messages": 10000 if scenario == "reserve" else 1}).encode()
         request = Request(url, body, {"Content-Type": "application/json"}, method="PUT")
         with urlopen(request, timeout=5) as response:
             check(json.load(response)["state"] == "running", "Recorder must start")
@@ -47,9 +48,17 @@ def exercise(base):
             raise AssertionError("Timed out waiting for a completed run")
 
         summary = report["summary"]
+        expected_check = "failed" if scenario == "reserve" else "passed"
+        check(report["capture_test"]["result"] == expected_check, "Unexpected evidence assertion outcome")
         check((scenario == "link") == offline, "Evidence endpoint availability mismatched the fixture")
         check(summary["observed_probes"] == summary["expected_probes"] == 12, "Incomplete probe series")
         check(summary["mqtt_received"] > 0, "No real MQTT delivery observed")
+        check(summary["mqtt_unnumbered"] == 0, "Expected numbered publisher messages")
+        check(any(r["kind"] == "marker" and "sensor_state" in r for r in report["evidence"]),
+              "The manual snapshot must include the sensor state")
+        for row in report["evidence"]:
+            if row["kind"] == "probe":
+                check("recorder_memory_bytes" in row and "recorder_cpu_usec" in row, "Missing resource fields")
         check(summary["unknown_probes"] == 0, "Unexpected transport or payload failure")
         for key, expected in (("buffered_probes", "link"), ("service_errors", "service"), ("low_reserve", "reserve")):
             check((summary[key] > 0) == (scenario == expected), f"{key} mismatch")

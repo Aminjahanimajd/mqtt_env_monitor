@@ -29,6 +29,7 @@ const choices = [
   "threshold",
   "temperatures",
   "recorder_resources",
+  "minimum_messages",
 ];
 let advanced = prefs.advanced === true,
   selected = prefs.selected || "",
@@ -49,6 +50,7 @@ function recipe() {
     threshold: Number(byId("threshold").value),
     temperatures: byId("temperatures").checked,
     recorder_resources: byId("recorder_resources").checked,
+    minimum_messages: Number(byId("minimum_messages").value),
   };
 }
 function save() {
@@ -58,16 +60,20 @@ function save() {
     /* Browser storage may be unavailable. Runs persist on the recorder. */
   }
 }
-for (const key of choices) {
-  const el = byId(key),
-    val = prefs.draft?.[key];
-  if (val == null) continue;
-  if (el.type === "checkbox") el.checked = val === true;
-  else if (el.tagName !== "SELECT" || [...el.options].some((o) => o.value === String(val))) el.value = val;
+function applyDraft(draft) {
+  for (const key of choices) {
+    const el = byId(key),
+      val = draft?.[key];
+    if (val == null) continue;
+    if (el.type === "checkbox") el.checked = val === true;
+    else if (el.tagName !== "SELECT" || [...el.options].some((o) => o.value === String(val))) el.value = val;
+  }
 }
+applyDraft(prefs.draft);
 function setup() {
   const draft = recipe();
   byId("expert").hidden = !advanced;
+  byId("advanced-assertion").hidden = !advanced;
   byId("guided").setAttribute("aria-pressed", String(!advanced));
   byId("advanced").setAttribute("aria-pressed", String(advanced));
   byId("scenario-hint").textContent = hints[draft.scenario];
@@ -75,9 +81,11 @@ function setup() {
   const changes = [];
   if (draft.interval !== 1) changes.push("probe every " + draft.interval + " s");
   if (draft.threshold !== 8) changes.push("low below " + draft.threshold + " keys");
+  if (draft.minimum_messages !== 1) changes.push("require " + draft.minimum_messages + " MQTT receipts");
   byId("overrides").hidden = advanced || !changes.length;
   byId("overrides").textContent = "Advanced settings · " + changes.join(" · ");
   byId("launch").disabled = busy || Boolean(liveId);
+  byId("launch").textContent = liveId ? "Recorder in use" : "Start run";
   if (!selected) byId("mid-phase").textContent = phases[draft.scenario];
 }
 for (const key of choices)
@@ -87,20 +95,76 @@ for (const key of choices)
   });
 for (const mode of ["guided", "advanced"])
   byId(mode).addEventListener("click", () => {
+    if (mode === "guided" && advanced) {
+      for (const key of ["interval", "threshold", "minimum_messages"]) {
+        if (!byId(key).reportValidity()) return;
+      }
+    }
     advanced = mode === "advanced";
     setup();
     save();
   });
+byId("recipe").addEventListener(
+  "invalid",
+  (event) => {
+    const disclosure = event.target.closest("details");
+    if (disclosure) disclosure.open = true;
+  },
+  true,
+);
 function message(text) {
   byId("message").textContent = text;
 }
+byId("recipe-file").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 4 * 1024 * 1024) throw new Error("Choose a JSON file smaller than 4 MiB.");
+    const input = JSON.parse(await file.text());
+    const candidate = input?.recipe ?? input;
+    if (!candidate || typeof candidate !== "object" || !Object.keys(candidate).length) {
+      throw new Error("Choose a JSON object with experiment settings.");
+    }
+    const validated = await api("/api/recipes/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(candidate),
+    });
+    applyDraft(validated);
+    setup();
+    save();
+    message("Loaded " + file.name + ". Review the settings and start the run when ready.");
+  } catch (error) {
+    message(error instanceof SyntaxError ? "The selected file contains invalid JSON." : error.message);
+  } finally {
+    event.target.value = "";
+  }
+});
+byId("save-recipe").addEventListener("click", async () => {
+  try {
+    const draft = await api("/api/recipes/validate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(recipe()),
+    });
+    const url = URL.createObjectURL(new Blob([JSON.stringify(draft, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "edge-test-recipe.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    message(error.message);
+  }
+});
 async function api(path, options = {}) {
   const response = await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(6000), ...options });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    const err = new Error(
-      typeof body.detail === "string" ? body.detail : "Request failed (" + response.status + ").",
-    );
+    let detail = typeof body.detail === "string" ? body.detail : "Request failed (" + response.status + ").";
+    if (Array.isArray(body.detail))
+      detail = body.detail.map((item) => item.loc.slice(1).join(".") + " · " + item.msg).join(" ");
+    const err = new Error(detail);
     err.status = response.status;
     throw err;
   }
@@ -159,7 +223,14 @@ function paint() {
   const r = report;
   byId("actions").hidden = !r || readUnavailable;
   byId("records").hidden = !r;
+  byId("test-result").hidden = !r;
   if (r) {
+    byId("test-result").textContent =
+      "Capture test " +
+      r.capture_test.result +
+      " · requires a full probe series and at least " +
+      r.capture_test.minimum_mqtt_receipts +
+      " MQTT receipt(s). Optical fibre health is unmeasured.";
     const options = r.recipe,
       s = r.summary;
     byId("active-title").textContent =
