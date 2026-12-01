@@ -87,14 +87,20 @@ async def workbench():
     return FileResponse(STATIC / "workbench.html", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/workspace", include_in_schema=False)
+async def workspace():
+    return FileResponse(STATIC / "workspace.html", headers={"Cache-Control": "no-cache"})
+
+
 async def recorder_request(request, method, path, **kwargs):
     try:
         result = await request.app.state.recorder_http.request(method, path, **kwargs)
     except httpx.RequestError as exc:
         raise HTTPException(503, "Recorder unreachable. The last observed state may be stale.") from exc
     headers = {"Cache-Control": "no-store"}
-    if "content-disposition" in result.headers:
-        headers["Content-Disposition"] = result.headers["content-disposition"]
+    for name in ("Content-Disposition", "Retry-After"):
+        if name in result.headers:
+            headers[name] = result.headers[name]
     return Response(content=result.content, status_code=result.status_code,
                     media_type=result.headers.get("content-type"), headers=headers)
 

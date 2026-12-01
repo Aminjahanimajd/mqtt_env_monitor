@@ -28,6 +28,7 @@ function setBadge(id, [label, tone]) {
 
 const chart = element("temperature-chart");
 let chartReadings = [];
+let chartStaleAfterMs = 0;
 
 function drawChart() {
   const { width, height } = chart.getBoundingClientRect();
@@ -40,7 +41,10 @@ function drawChart() {
 
   const readings = chartReadings.slice(-24);
   element("chart-empty").hidden = readings.length > 0;
-  if (readings.length === 0) return;
+  if (readings.length === 0) {
+    chart.setAttribute("aria-label", "Waiting for temperature readings");
+    return;
+  }
 
   const left = 39;
   const right = width - 15;
@@ -73,19 +77,33 @@ function drawChart() {
     ctx.fillText(last, right - ctx.measureText(last).width, height - 6);
   }
 
-  if (readings.length > 1) {
-    ctx.beginPath();
-    ctx.moveTo(x(0), y(temps[0]));
-    for (let i = 1; i < readings.length; i += 1) ctx.lineTo(x(i), y(temps[i]));
-    ctx.strokeStyle = "#65e1be";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-
+  let gapCount = 0;
   ctx.beginPath();
-  ctx.arc(x(readings.length - 1), y(temps.at(-1)), 3.75, 0, Math.PI * 2);
+  ctx.moveTo(x(0), y(temps[0]));
+  for (let i = 1; i < readings.length; i += 1) {
+    const previous = readings[i - 1];
+    const current = readings[i];
+    const sequenceBreak = Number.isInteger(previous.sequence) && Number.isInteger(current.sequence)
+      && current.sequence !== previous.sequence + 1;
+    if (times[i] - times[i - 1] >= chartStaleAfterMs || current.stream_id !== previous.stream_id || sequenceBreak) {
+      gapCount += 1;
+      ctx.moveTo(x(i), y(temps[i]));
+    } else {
+      ctx.lineTo(x(i), y(temps[i]));
+    }
+  }
+  ctx.strokeStyle = "#65e1be";
+  ctx.lineWidth = 2;
+  ctx.stroke();
   ctx.fillStyle = "#65e1be";
-  ctx.fill();
+  for (let i = 0; i < readings.length; i += 1) {
+    ctx.beginPath();
+    ctx.arc(x(i), y(temps[i]), i === readings.length - 1 ? 3.75 : 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const samples = readings.length === 1 ? "1 reading" : readings.length + " readings";
+  const gaps = gapCount === 1 ? "1 gap" : gapCount + " gaps";
+  chart.setAttribute("aria-label", `Temperature history with ${samples} and ${gaps}`);
 }
 
 new ResizeObserver(drawChart).observe(chart.parentElement);
@@ -99,6 +117,7 @@ function renderSensor(sensor) {
   const count = Math.min(sensor.history.length, 24);
   setText("sample-count", count + (count === 1 ? " reading shown" : " readings shown"));
   chartReadings = sensor.history;
+  chartStaleAfterMs = sensor.stale_after_seconds * 1000;
   drawChart();
 }
 
@@ -129,10 +148,16 @@ function renderQkd(qkd) {
 }
 
 let newestEvent = null;
+const emptyEventRow = element("event-rows").firstElementChild;
 
 function renderEvents(events) {
-  if (!events.length || newestEvent === events[0].recorded_at) return;
-  newestEvent = events[0].recorded_at;
+  const newest = events[0]?.recorded_at ?? null;
+  if (newestEvent === newest) return;
+  newestEvent = newest;
+  if (newest === null) {
+    element("event-rows").replaceChildren(emptyEventRow);
+    return;
+  }
   const rows = events.map((event) => {
     const row = document.createElement("tr");
     let detail = "Status probe failed";
@@ -181,6 +206,10 @@ async function refresh() {
     apiOnline = false;
     setText("connection", "Monitor offline");
     element("connection").dataset.state = "offline";
+    setBadge("sensor-badge", ["Unknown", "warn"]);
+    setBadge("qkd-badge", ["Unknown", "warn"]);
+    setText("broker-state", "MQTT state unknown");
+    element("key-capacity").dataset.stale = "true";
   } finally {
     refreshButtons();
     window.setTimeout(refresh, 1000);
