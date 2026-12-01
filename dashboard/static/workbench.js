@@ -1,5 +1,7 @@
 const byId = (id) => document.getElementById(id);
 const storageKey = "edge-qkd.workbench.v1";
+const pageSize = 100;
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 function remembered() {
   try {
     return JSON.parse(localStorage.getItem(storageKey)) || {};
@@ -39,7 +41,11 @@ let requestVersion = 0,
   liveId = "",
   retry = prefs.retry || null;
 let readUnavailable = false,
-  lastHistory = 0;
+  lastHistory = 0,
+  historyLoading = false;
+let lastEvidenceUpdate = "",
+  pageEnd = null,
+  draftRevision = 0;
 function recipe() {
   return {
     name: byId("name").value.trim(),
@@ -90,6 +96,7 @@ function setup() {
 }
 for (const key of choices)
   byId(key).addEventListener("input", () => {
+    draftRevision++;
     setup();
     save();
   });
@@ -115,9 +122,31 @@ byId("recipe").addEventListener(
 function message(text) {
   byId("message").textContent = text;
 }
+async function loadProjectRecipe() {
+  const url = new URL(location.href);
+  const file = url.searchParams.get("recipe");
+  if (!file) return;
+  const revision = draftRevision;
+  try {
+    const validated = await api("/api/workspace/recipe?" + new URLSearchParams({ path: file }));
+    if (revision !== draftRevision) {
+      message("The draft changed while loading the project file. Your edits have been kept.");
+    } else {
+      applyDraft(validated);
+      setup();
+      save();
+      message("Loaded " + file + ". Review the settings before starting the run.");
+    }
+    url.searchParams.delete("recipe");
+    window.history.replaceState(window.history.state, "", url);
+  } catch (error) {
+    message("Could not load the project recipe. " + error.message);
+  }
+}
 byId("recipe-file").addEventListener("change", async (event) => {
   const file = event.target.files[0];
   if (!file) return;
+  const revision = ++draftRevision;
   try {
     if (file.size > 4 * 1024 * 1024) throw new Error("Choose a JSON file smaller than 4 MiB.");
     const input = JSON.parse(await file.text());
@@ -130,6 +159,7 @@ byId("recipe-file").addEventListener("change", async (event) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(candidate),
     });
+    if (revision !== draftRevision) return;
     applyDraft(validated);
     setup();
     save();
@@ -171,7 +201,7 @@ async function api(path, options = {}) {
   return response.json();
 }
 function setStatus(text, warn = false) {
-  byId("status").textContent = text;
+  if (byId("status").textContent !== text) byId("status").textContent = text;
   byId("status").dataset.warn = String(warn);
 }
 function describe(row) {
@@ -183,9 +213,11 @@ function describe(row) {
       row.response_ms + " ms",
       row.observation_path === "local_buffer" ? "Buffered locally" : "",
       advanced && Number.isFinite(row.recorder_memory_bytes)
-        ? (row.recorder_memory_bytes / 1048576).toFixed(1) + " MiB recorder memory" : "",
+        ? (row.recorder_memory_bytes / 1048576).toFixed(1) + " MiB recorder memory"
+        : "",
       advanced && Number.isFinite(row.recorder_cpu_usec)
-        ? (row.recorder_cpu_usec / 1000000).toFixed(3) + " s cumulative recorder CPU" : "",
+        ? (row.recorder_cpu_usec / 1000000).toFixed(3) + " s cumulative recorder CPU"
+        : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -223,6 +255,38 @@ function finding(r) {
     statements.push("No sensor messages were observed during this run.");
   return statements.join(" ") || "Waiting for the first observation.";
 }
+function showEvidencePage() {
+  if (!report || !byId("records").open) return;
+  const entries = report.evidence;
+  const end = Math.min(pageEnd ?? entries.length, entries.length);
+  const first = Math.max(0, end - pageSize);
+  byId("page-range").textContent = end
+    ? "Records " + (first + 1) + "–" + end + " of " + entries.length
+    : "No recorded observations yet.";
+  byId("page-controls").hidden = entries.length <= pageSize;
+  byId("earlier").disabled = first === 0;
+  byId("later").disabled = end === entries.length;
+  const rows = entries
+    .slice(first, end)
+    .reverse()
+    .map((entry) => {
+      const row = document.createElement("tr");
+      const elapsed = entry.kind === "mqtt" ? (entry.received_elapsed_s ?? entry.elapsed_s) : entry.elapsed_s;
+      for (const value of [elapsed.toFixed(2) + " s", entry.kind, describe(entry)])
+        row.insertCell().textContent = value;
+      return row;
+    });
+  byId("observations").replaceChildren(...rows);
+}
+byId("earlier").addEventListener("click", () => {
+  pageEnd = Math.max(0, (pageEnd ?? report.evidence.length) - pageSize);
+  showEvidencePage();
+});
+byId("later").addEventListener("click", () => {
+  const next = pageEnd + pageSize;
+  pageEnd = next >= report.evidence.length ? null : next;
+  showEvidencePage();
+});
 function paint() {
   const r = report;
   byId("actions").hidden = !r || readUnavailable;
@@ -272,18 +336,7 @@ function paint() {
       byId(id).hidden = r.state !== "running";
       byId(id).disabled = busy;
     }
-    if (byId("records").open) {
-      const rows = r.evidence
-        .slice()
-        .reverse()
-        .map((e) => {
-          const tr = document.createElement("tr");
-          for (const v of [e.elapsed_s.toFixed(2) + " s", e.kind, describe(e)])
-            tr.insertCell().textContent = v;
-          return tr;
-        });
-      byId("observations").replaceChildren(...rows);
-    }
+    showEvidencePage();
     setStatus(
       r.state.charAt(0).toUpperCase() + r.state.slice(1),
       ["cancelled", "interrupted"].includes(r.state),
@@ -304,15 +357,19 @@ function paint() {
   }
   if (readUnavailable) {
     setStatus("Link unavailable", true);
-    byId("finding").textContent =
-      "Run evidence is unreachable. Previously displayed observations are stale. Reconnecting automatically.";
+    byId("finding").textContent = lastEvidenceUpdate
+      ? "Run evidence is unreachable. Last retrieved " + lastEvidenceUpdate + ". Reconnecting automatically."
+      : "Waiting for the first evidence update. Reconnecting automatically.";
   }
   setup();
 }
-byId("records").addEventListener("toggle", paint);
+byId("records").addEventListener("toggle", showEvidencePage);
 function select(id) {
   selected = id;
+  byId("history").value = id;
   report = null;
+  lastEvidenceUpdate = "";
+  pageEnd = null;
   readUnavailable = false;
   requestVersion++;
   save();
@@ -326,6 +383,7 @@ async function read() {
     const data = await api("/api/runs/" + id);
     if (version !== requestVersion) return;
     report = data;
+    lastEvidenceUpdate = dateTime.format(new Date());
     readUnavailable = false;
     if (data.state === "running") liveId = id;
     else if (liveId === id) {
@@ -347,11 +405,16 @@ async function history() {
   const runs = await api("/api/runs"),
     box = byId("history");
   liveId = runs.find((r) => r.state === "running")?.id || "";
+  if (!busy && retry && runs.some((run) => run.id === retry.id)) {
+    const acceptedId = retry.id;
+    retry = null;
+    if (!selected) select(acceptedId);
+    save();
+    message("The recorder confirmed the earlier start request. Its run is available in Saved experiments.");
+  }
   box.replaceChildren(new Option("Choose a run", ""));
   runs.forEach((r) =>
-    box.add(
-      new Option(new Date(r.started).toLocaleTimeString() + " · " + r.recipe.name + " · " + r.state, r.id),
-    ),
+    box.add(new Option(dateTime.format(new Date(r.started)) + " · " + r.recipe.name + " · " + r.state, r.id)),
   );
   if (selected && !runs.some((r) => r.id === selected)) box.add(new Option("Selected run", selected));
   box.value = selected;
@@ -387,8 +450,8 @@ byId("recipe").addEventListener("submit", async (e) => {
     liveId = r.state === "running" ? r.id : "";
     select(r.id);
     message("Run saved. You can close this page while recording.");
+    lastHistory = 0;
     await read();
-    await history();
   } catch (err) {
     message(err.message);
     if (err.status && err.status < 500) retry = null;
@@ -418,23 +481,29 @@ for (const action of ["mark", "cancel"])
       paint();
     }
   });
+async function refreshHistory() {
+  historyLoading = true;
+  try {
+    await history();
+    lastHistory = Date.now();
+    byId("archive-status").textContent = "";
+    if (!selected && liveId) select(liveId);
+  } catch {
+    const warning = "Run list unavailable. Retrying…";
+    if (byId("archive-status").textContent !== warning) byId("archive-status").textContent = warning;
+  } finally {
+    historyLoading = false;
+  }
+}
 async function poll() {
   try {
-    if (Date.now() - lastHistory > 5000) {
-      await history();
-      lastHistory = Date.now();
-      if (!selected && liveId) select(liveId);
-    }
+    if (!historyLoading && Date.now() - lastHistory > 5000) void refreshHistory();
     if (selected && (!report || report.state === "running" || readUnavailable)) await read();
-  } catch {
-    if (selected) {
-      readUnavailable = true;
-      paint();
-    } else message("Recorder unreachable. Reconnecting…");
   } finally {
     window.setTimeout(poll, 1000);
   }
 }
 setup();
 paint();
+loadProjectRecipe();
 poll();

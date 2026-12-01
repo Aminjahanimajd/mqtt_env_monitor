@@ -352,6 +352,17 @@ h3 {
   max-height: 17rem;
   overflow: auto;
 }
+.evidence-pages,
+#page-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.evidence-pages {
+  justify-content: space-between;
+  margin: 8px 0;
+}
 table {
   border-collapse: collapse;
   width: 100%;
@@ -419,5 +430,15 @@ th {
   }
   .badge {
     white-space: nowrap;
+  }
+}
+@media (max-width: 410px) {
+  .mast-inner {
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding-block: 8px;
+  }
+  .mast-inner nav {
+    flex-wrap: wrap;
   }
 }

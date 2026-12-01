@@ -12,7 +12,9 @@
     <header class="mast">
       <div class="wrap mast-inner">
         <a class="brand" href="/"><span class="mark" aria-hidden="true"></span>Edge &amp; QKD</a>
-        <nav><a href="/">Live monitor</a><a href="/docs">API docs</a></nav>
+        <nav aria-label="Lab navigation">
+          <a href="/">Live monitor</a><a href="/workspace">Project files</a><a href="/docs">API docs</a>
+        </nav>
       </div>
     </header>
     <main class="wrap">
@@ -105,7 +107,7 @@
         <section class="panel evidence" aria-labelledby="evidence-title">
           <div class="head">
             <h2 id="evidence-title">Run evidence</h2>
-            <span id="status" class="badge">Ready</span>
+            <span id="status" class="badge" role="status">Ready</span>
           </div>
           <p id="active-title" class="subtitle">Start a run or open a saved experiment.</p>
           <div class="trace" aria-label="Experiment phases">
@@ -129,6 +131,13 @@
           <p id="test-result" class="hint" hidden></p>
           <details id="records" hidden>
             <summary>Inspect observations</summary>
+            <div class="evidence-pages">
+              <span id="page-range" class="hint"></span>
+              <div id="page-controls" hidden>
+                <button type="button" id="earlier">Earlier observations</button>
+                <button type="button" id="later">Later observations</button>
+              </div>
+            </div>
             <div class="scroll">
               <table>
                 <thead>
@@ -148,6 +157,7 @@
         <div>
           <h2>Saved experiments</h2>
           <p class="hint">Select a run to inspect its recorded evidence and original settings.</p>
+          <p id="archive-status" class="hint" role="status"></p>
         </div>
         <label class="sr" for="history">Saved experiments</label
         ><select id="history">
