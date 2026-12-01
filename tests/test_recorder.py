@@ -11,6 +11,20 @@ from dashboard.recorder import Recorder, Recipe, delivery_counts, local_resource
 
 
 class RecorderTests(TestCase):
+    def test_full_history_page_loads_with_one_query_and_retains_latest_100(self):
+        recorder = Recorder(":memory:", None, None)
+        self.addCleanup(recorder.db.close)
+        recipe = Recipe().model_dump_json()
+        with recorder.db:
+            recorder.db.executemany("INSERT INTO runs VALUES(?,?,?,'completed',?)",
+                                    [(str(i), recipe, "start", "end") for i in range(150)])
+        statements = []
+        recorder.db.set_trace_callback(statements.append)
+        history = recorder.history()
+        self.assertEqual([row["id"] for row in history], [str(i) for i in range(149, 49, -1)])
+        self.assertEqual(history[0]["recipe"], Recipe().model_dump())
+        self.assertEqual(len(statements), 1)
+
     def test_orphan_run_keeps_evidence_and_is_marked_interrupted(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "runs.db"

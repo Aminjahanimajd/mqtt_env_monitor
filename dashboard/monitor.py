@@ -1,7 +1,7 @@
 """Bounded observations for one running demo session."""
 
 from collections import deque
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import UTC, datetime
 import json
 import logging
@@ -25,8 +25,13 @@ LOGGER = logging.getLogger(__name__)
 class Reading:
     temperature_c: float
     received_at: datetime
-    stream_id: str | None = None
-    sequence: int | None = None
+    received_tick: float
+    stream_id: str | None
+    sequence: int | None
+
+    def snapshot(self):
+        return {"temperature_c": self.temperature_c, "received_at": self.received_at,
+                "stream_id": self.stream_id, "sequence": self.sequence}
 
 
 class SensorMonitor:
@@ -34,7 +39,6 @@ class SensorMonitor:
         self._lock = Lock()
         self._readings = deque(maxlen=HISTORY_LIMIT)
         self._total = 0
-        self._last_received_tick = None
         self._broker_state = "connecting"
 
     def connect(self, host: str, port: int):
@@ -79,10 +83,9 @@ class SensorMonitor:
                 or type(sequence) is not int or not 1 <= sequence <= (1 << 53) - 1):
             stream_id = sequence = None
         with self._lock:
-            reading = Reading(float(value), datetime.now(UTC), stream_id, sequence)
+            reading = Reading(float(value), datetime.now(UTC), monotonic(), stream_id, sequence)
             self._readings.append(reading)
             self._total += 1
-            self._last_received_tick = monotonic()
 
     def cursor(self):
         with self._lock:
@@ -99,7 +102,7 @@ class SensorMonitor:
         with self._lock:
             readings = list(self._readings)
             broker_state = self._broker_state
-            tick = self._last_received_tick
+            tick = readings[-1].received_tick if readings else None
 
         if tick is None:
             state = "waiting"
@@ -110,8 +113,8 @@ class SensorMonitor:
         return {
             "state": state,
             "broker_state": broker_state,
-            "latest": asdict(readings[-1]) if readings else None,
-            "history": [asdict(reading) for reading in readings],
+            "latest": readings[-1].snapshot() if readings else None,
+            "history": [reading.snapshot() for reading in readings],
             "stale_after_seconds": SENSOR_STALE_AFTER_SECONDS,
         }
 

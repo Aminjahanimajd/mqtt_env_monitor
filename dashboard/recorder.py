@@ -99,15 +99,19 @@ class Recorder:
         self.last_marker = None
         self.last_probe = None
 
+    @staticmethod
+    def metadata(row):
+        return {**dict(row), "recipe": json.loads(row["recipe"])}
+
     def get(self, rid):
         row = self.db.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
         if row is None:
             raise HTTPException(404, "Unknown run.")
-        return {**dict(row), "recipe": json.loads(row["recipe"])}
+        return self.metadata(row)
 
     def history(self):
-        rows = self.db.execute("SELECT id FROM runs ORDER BY rowid DESC LIMIT 100")
-        return [self.get(row["id"]) for row in rows]
+        rows = self.db.execute("SELECT * FROM runs ORDER BY rowid DESC LIMIT 100")
+        return [self.metadata(row) for row in rows]
 
     def start(self, rid, recipe):
         previous = self.db.execute("SELECT recipe FROM runs WHERE id=?", (rid,)).fetchone()
@@ -123,6 +127,7 @@ class Recorder:
             self.db.execute("INSERT INTO runs VALUES(?,?,?,'running',NULL)", (rid, recipe.model_dump_json(), utc()))
         self.active = rid
         self.started = monotonic()
+        self.deadline = self.started + recipe.duration
         self.stop_state = "interrupted"
         self.last_marker = None
         self.last_probe = None
@@ -141,7 +146,10 @@ class Recorder:
     def capture_sensor(self, rid, cursor, temperatures):
         cursor, readings, lost, broker = self.sensor.read_since(cursor)
         for reading in readings:
-            self.record(rid, "mqtt", received_at=reading.received_at.isoformat(), stream_id=reading.stream_id,
+            if reading.received_tick >= self.deadline:
+                break
+            self.record(rid, "mqtt", received_at=reading.received_at.isoformat(),
+                        received_elapsed_s=round(reading.received_tick - self.started, 6), stream_id=reading.stream_id,
                         sequence=reading.sequence, temperature_c=reading.temperature_c if temperatures else None)
         if lost:
             self.record(rid, "gap", stream="mqtt", count=lost, reason="local reading buffer overflow")
@@ -176,12 +184,13 @@ class Recorder:
                     result = "invalid_status"
                 latency = round((perf_counter() - start) * 1000, 2)
                 with self.db:
-                    cursor, broker = self.capture_sensor(rid, cursor, recipe.temperatures)
+                    next_cursor, broker = self.capture_sensor(rid, cursor, recipe.temperatures)
                     resources = local_resources() if recipe.recorder_resources else {}
                     self.record(rid, "probe", scheduled_s=tick, request_elapsed_s=round(elapsed, 3), http_status=code,
                                 stored_keys=keys, response_ms=latency, outcome=result, broker=broker,
                                 observation_path="local_buffer" if during and recipe.scenario=="link" else "online",
                                 **resources)
+                cursor = next_cursor
                 self.last_probe = tick
             await asyncio.sleep(max(0, self.started + recipe.duration - monotonic()))
             state = "completed"
@@ -191,8 +200,12 @@ class Recorder:
         except Exception:
             logging.exception("Recorder failed during run %s", rid)
         finally:
-            with self.db:
-                self.capture_sensor(rid, cursor, recipe.temperatures)
+            try:
+                with self.db:
+                    self.capture_sensor(rid, cursor, recipe.temperatures)
+            except sqlite3.Error:
+                logging.exception("Could not persist final MQTT observations for run %s", rid)
+                state = "interrupted"
             self.finish(rid, state)
 
     def guard_read_link(self, rid, recipe):
@@ -277,16 +290,18 @@ async def mark(run_id: UUID):
     if rec.active != rid:
         raise HTTPException(409, "Capture is available during a running experiment.")
     second = int(monotonic()-rec.started)
-    if second != rec.last_marker:
-        sensor = rec.sensor.snapshot()
-        latest = sensor["latest"]
-        with rec.db:
-            rec.record(rid, "marker", reason="Manual snapshot", broker=sensor["broker_state"],
-                       sensor_state=sensor["state"], received_at=latest["received_at"].isoformat() if latest else None,
-                       stream_id=latest["stream_id"] if latest else None, sequence=latest["sequence"] if latest else None,
-                       temperature_c=latest["temperature_c"] if latest and run["recipe"]["temperatures"] else None,
-                       last_probe_s=rec.last_probe)
-        rec.last_marker = second
+    if second == rec.last_marker:
+        raise HTTPException(429, "A snapshot was already saved in this run second. Try again in one second.",
+                            headers={"Retry-After": "1"})
+    sensor = rec.sensor.snapshot()
+    latest = sensor["latest"]
+    with rec.db:
+        rec.record(rid, "marker", reason="Manual snapshot", broker=sensor["broker_state"],
+                   sensor_state=sensor["state"], received_at=latest["received_at"].isoformat() if latest else None,
+                   stream_id=latest["stream_id"] if latest else None, sequence=latest["sequence"] if latest else None,
+                   temperature_c=latest["temperature_c"] if latest and run["recipe"]["temperatures"] else None,
+                   last_probe_s=rec.last_probe)
+    rec.last_marker = second
     return {"marked": True}
 
 
@@ -326,7 +341,7 @@ async def export(run_id: UUID, format: Literal["csv", "json"]):
     output = StringIO()
     fields = ["run_id", "pair", "scenario", "kind", "at", "elapsed_s", "received_at", "stream_id", "sequence",
               "temperature_c", "scheduled_s", "request_elapsed_s", "http_status", "stored_keys", "response_ms", "outcome",
-              "broker", "observation_path", "stream", "count", "reason", "sensor_state", "last_probe_s",
+              "broker", "observation_path", "stream", "count", "reason", "sensor_state", "last_probe_s", "received_elapsed_s",
               "recorder_cpu_usec", "recorder_memory_bytes"]
     writer = csv.DictWriter(output, fieldnames=fields)
     writer.writeheader()
