@@ -7,7 +7,7 @@ COPY dashboard/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 RUN useradd --uid 10001 --no-create-home dashboard
-RUN install -d -o dashboard -g dashboard /var/lib/edge-recorder
+RUN install -d -o dashboard -g dashboard /var/lib/edge-recorder /var/lib/edge-projects
 COPY dashboard ./dashboard
 COPY python_app/mqtt_publisher.py ./python_app/mqtt_publisher.py
 

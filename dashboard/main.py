@@ -20,6 +20,7 @@ import httpx
 from dashboard.monitor import KeyStatus, QkdMonitor, SensorMonitor, StatusEvent
 from dashboard.qkd_mock import Scenario
 from dashboard.recorder import Recipe
+from dashboard.workspace import router as workspace_router
 
 
 STATIC = Path(__file__).with_name("static")
@@ -74,6 +75,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Edge and QKD monitor", lifespan=lifespan)
+app.include_router(workspace_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

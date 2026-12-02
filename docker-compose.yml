@@ -24,6 +24,9 @@ services:
       MQTT_HOST: mqtt
       QKD_MOCK_URL: http://qkd-mock:8000
       RECORDER_URL: http://recorder:8000
+      EDGE_WORKSPACE: /var/lib/edge-projects
+    volumes:
+      - project-files:/var/lib/edge-projects
     ports:
       - "127.0.0.1:${DASHBOARD_PORT:-8000}:8000"
     depends_on:
@@ -74,3 +77,4 @@ services:
 
 volumes:
   experiment-records:
+  project-files:
