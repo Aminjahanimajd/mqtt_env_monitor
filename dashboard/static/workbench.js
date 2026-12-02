@@ -1,5 +1,6 @@
 const byId = (id) => document.getElementById(id);
 const storageKey = "edge-qkd.workbench.v1";
+const modeKey = "edge-qkd.view";
 const pageSize = 100;
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 function remembered() {
@@ -36,6 +37,12 @@ const choices = [
 let advanced = prefs.advanced === true,
   selected = prefs.selected || "",
   report = null;
+try {
+  const mode = localStorage.getItem(modeKey);
+  if (mode === "guided" || mode === "advanced") advanced = mode === "advanced";
+} catch {
+  /* The workbench uses its own preference when shared storage is unavailable. */
+}
 let requestVersion = 0,
   busy = false,
   liveId = "",
@@ -59,9 +66,10 @@ function recipe() {
     minimum_messages: Number(byId("minimum_messages").value),
   };
 }
-function save() {
+function save(mode) {
   try {
     localStorage.setItem(storageKey, JSON.stringify({ advanced, selected, draft: recipe(), retry }));
+    if (mode) localStorage.setItem(modeKey, mode);
   } catch {
     /* Browser storage may be unavailable. Runs persist on the recorder. */
   }
@@ -109,7 +117,7 @@ for (const mode of ["guided", "advanced"])
     }
     advanced = mode === "advanced";
     paint();
-    save();
+    save(mode);
   });
 byId("recipe").addEventListener(
   "invalid",

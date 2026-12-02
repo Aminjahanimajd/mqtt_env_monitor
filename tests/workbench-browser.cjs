@@ -85,6 +85,35 @@ test("loss of the run list leaves a reachable selected report available", async 
   assert.doesNotMatch(await page.locator("body").innerText(), /unreachable|reconnecting|list unavailable/i);
 });
 
+test("the shared view overrides the legacy choice and keeps the selected run and recipe draft", async (t) => {
+  const run = completedRun();
+  const page = await openWorkbench(t, (route, pathname) =>
+    route.fulfill({ json: pathname === "/api/runs" ? [run] : run }),
+  );
+  await page.evaluate(
+    ({ id, recipe }) => {
+      localStorage.setItem(
+        "edge-qkd.workbench.v1",
+        JSON.stringify({ advanced: true, selected: id, draft: recipe }),
+      );
+      localStorage.setItem("edge-qkd.view", "unknown");
+    },
+    { id, recipe },
+  );
+  await page.reload();
+  assert.equal(await page.locator("#advanced").getAttribute("aria-pressed"), "true");
+  await page.evaluate(() => localStorage.setItem("edge-qkd.view", "guided"));
+  await page.reload();
+  assert.equal(await page.locator("#guided").getAttribute("aria-pressed"), "true");
+  await page.click("#advanced");
+  assert.equal(await page.evaluate(() => localStorage.getItem("edge-qkd.view")), "advanced");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("edge-qkd.workbench.v1")));
+  assert.equal(saved.selected, id);
+  assert.deepEqual(saved.draft, recipe);
+  await page.click("#guided");
+  assert.equal(await page.evaluate(() => localStorage.getItem("edge-qkd.view")), "guided");
+});
+
 test("a slow run list does not delay a reachable selected report", async (t) => {
   const run = completedRun();
   let releaseList;
