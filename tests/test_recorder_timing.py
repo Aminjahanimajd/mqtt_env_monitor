@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, patch
@@ -81,6 +82,79 @@ class RecorderTimingTests(IsolatedAsyncioTestCase):
             await self.recorder.task
         self.assertIsNone(self.recorder.active)
         self.assertEqual(self.recorder.get(str(self.rid))["state"], "interrupted")
+
+    async def test_uncommitted_terminal_update_blocks_new_runs_then_recovers_original_outcome(self):
+        db = self.recorder.db
+        attempts = []
+        db.create_function("record_attempt", 0, lambda: attempts.append(self.clock))
+        db.execute("""CREATE TRIGGER reject_terminal BEFORE UPDATE OF state ON runs
+                      BEGIN SELECT record_attempt(); SELECT RAISE(ABORT, 'temporarily unavailable storage'); END""")
+        rid, next_id = str(self.rid), uuid4()
+        recipe = recorder.Recipe(interval=4, scenario="normal")
+        async def advance(delay):
+            self.clock += delay
+
+        with (
+            patch.object(recorder, "FINALIZE_RETRY_SECONDS", 0.05, create=True),
+            patch.object(recorder.app.state, "recorder", self.recorder, create=True),
+        ):
+            ended = "2026-12-01T10:00:12+00:00"
+            with (self.assertLogs(level="ERROR"), patch("dashboard.recorder.asyncio.sleep", side_effect=advance),
+                  patch.object(recorder, "utc", return_value=ended)):
+                self.recorder.start(rid, recipe)
+                await self.recorder.task
+
+            for operation in (lambda: self.recorder.start(str(next_id), recipe), self.recorder.history,
+                              lambda: self.recorder.report(rid)):
+                with self.assertRaises(HTTPException) as unavailable:
+                    operation()
+                self.assertEqual(unavailable.exception.status_code, 503)
+            for action in (recorder.mark, recorder.cancel):
+                with self.assertRaises(HTTPException) as unavailable:
+                    await action(self.rid)
+                self.assertEqual(unavailable.exception.status_code, 503)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM runs").fetchone()[0], 1)
+            self.assertEqual(self.recorder.active, rid)
+            self.assertEqual(db.execute("SELECT state FROM runs").fetchone()[0], "running")
+            self.assertEqual(len(attempts), 1)
+            async with asyncio.timeout(1):
+                while len(attempts) < 2:
+                    await asyncio.sleep(0.01)
+
+            db.execute("DROP TRIGGER reject_terminal")
+            async with asyncio.timeout(1):
+                while self.recorder.active is not None:
+                    await asyncio.sleep(0.01)
+            result = self.recorder.report(rid)
+            self.assertEqual(result["state"], "completed")
+            self.assertEqual(result["ended"], ended)
+            self.assertEqual(result["summary"]["observed_probes"], 3)
+            self.assertEqual(self.recorder.start(str(next_id), recipe)["state"], "running")
+            self.assertEqual((await recorder.cancel(next_id))["state"], "cancelled")
+
+    async def test_cancel_during_terminal_write_failure_reports_unavailable_then_cancelled(self):
+        db = self.recorder.db
+        db.execute("""CREATE TRIGGER reject_terminal BEFORE UPDATE OF state ON runs
+                      BEGIN SELECT RAISE(ABORT, 'temporarily unavailable storage'); END""")
+        with (
+            patch.object(recorder, "FINALIZE_RETRY_SECONDS", 0.05),
+            patch.object(recorder.app.state, "recorder", self.recorder, create=True),
+        ):
+            request_received = asyncio.Event()
+            async def block_probe(*args, **kwargs):
+                request_received.set()
+                await asyncio.Future()
+            self.client.get.side_effect = block_probe
+            self.recorder.start(str(self.rid), recorder.Recipe(scenario="normal"))
+            await asyncio.wait_for(request_received.wait(), timeout=1)
+            with self.assertLogs(level="ERROR"), self.assertRaises(HTTPException) as unavailable:
+                await recorder.cancel(self.rid)
+            self.assertEqual(unavailable.exception.status_code, 503)
+            db.execute("DROP TRIGGER reject_terminal")
+            async with asyncio.timeout(1):
+                while self.recorder.active is not None:
+                    await asyncio.sleep(0.01)
+            self.assertEqual((await recorder.cancel(self.rid))["state"], "cancelled")
 
     async def test_manual_capture_rate_limit_only_reports_success_for_stored_snapshot(self):
         rid = str(self.rid)

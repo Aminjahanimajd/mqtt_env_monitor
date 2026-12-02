@@ -22,6 +22,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from dashboard.monitor import KeyStatus, SensorMonitor
 
 
+FINALIZE_RETRY_SECONDS = 5
+
+
 class Recipe(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     name: str = Field(default="Service continuity test", min_length=1, max_length=80, pattern=r"\S")
@@ -96,6 +99,7 @@ class Recorder:
         self.client = client
         self.active = None
         self.task = None
+        self.finish_retry = None
         self.last_marker = None
         self.last_probe = None
 
@@ -104,12 +108,15 @@ class Recorder:
         return {**dict(row), "recipe": json.loads(row["recipe"])}
 
     def get(self, rid):
+        if rid == self.active:
+            self.check_finalization()
         row = self.db.execute("SELECT * FROM runs WHERE id=?", (rid,)).fetchone()
         if row is None:
             raise HTTPException(404, "Unknown run.")
         return self.metadata(row)
 
     def history(self):
+        self.check_finalization()
         rows = self.db.execute("SELECT * FROM runs ORDER BY rowid DESC LIMIT 100")
         return [self.metadata(row) for row in rows]
 
@@ -120,6 +127,7 @@ class Recorder:
                 raise HTTPException(409, "This request ID already belongs to another recipe.")
             return self.get(rid)
         if self.active:
+            self.check_finalization()
             raise HTTPException(409, "The recorder is busy. Open the current run to follow it.")
         if self.db.execute("SELECT COUNT(*) FROM runs").fetchone()[0] >= 500:
             raise HTTPException(409, "Archive and remove an old run before starting another.")
@@ -134,9 +142,23 @@ class Recorder:
         self.task = asyncio.create_task(self.collect(rid, recipe, self.sensor.cursor()))
         return self.get(rid)
 
-    def finish(self, rid, state):
-        with self.db:
-            self.db.execute("UPDATE runs SET state=?, ended=? WHERE id=? AND state='running'", (state, utc(), rid))
+    def check_finalization(self):
+        if self.finish_retry is not None:
+            raise HTTPException(503, "Recording stopped. The recorder is retrying its final database update.",
+                                headers={"Retry-After": str(FINALIZE_RETRY_SECONDS)})
+
+    def finish(self, rid, state, ended=None):
+        if ended is None:
+            ended = utc()
+        try:
+            with self.db:
+                self.db.execute("UPDATE runs SET state=?, ended=? WHERE id=? AND state='running'", (state, ended, rid))
+        except sqlite3.Error:
+            if self.finish_retry is None:
+                logging.exception("Could not save final state for run %s, will retry", rid)
+            self.finish_retry = asyncio.get_running_loop().call_later(FINALIZE_RETRY_SECONDS, self.finish, rid, state, ended)
+            return
+        self.finish_retry = None
         self.active = None
 
     def record(self, rid, kind, **fields):
@@ -258,6 +280,8 @@ async def lifespan(app):
                         recorder.task.cancel()
                         with suppress(asyncio.CancelledError):
                             await recorder.task
+                    if recorder.finish_retry is not None:
+                        recorder.finish_retry.cancel()
     finally:
         mqtt.disconnect()
         mqtt.loop_stop()
@@ -316,7 +340,7 @@ async def cancel(run_id: UUID):
         rec.task.cancel()
         with suppress(asyncio.CancelledError):
             await rec.task
-        if rec.active == rid:
+        if rec.active == rid and rec.finish_retry is None:
             rec.finish(rid, "cancelled")
     return rec.get(rid)
 
