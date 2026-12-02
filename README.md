@@ -29,9 +29,25 @@ In either view, **Reusable test recipe** imports a declarative JSON test or an e
 
 During the middle third of the monitoring-link scenario, the recorder rejects experiment evidence reads, exports and control requests with HTTP 503. It still probes the QKD simulator, consumes MQTT and commits evidence locally. After reconnection the dashboard reads back the stored interval. This exercises an application-level interruption on the local Docker network. During the service-interruption scenario, the QKD fixture itself returns HTTP 503 while the evidence channel remains available.
 
+### Project files
+
+![Guided preview of a replacement showing the file path, current and proposed size, Linux mode and confirmation controls](docs/project-files-demo.png)
+
+Open [Project files](http://127.0.0.1:8000/workspace) to stage source files, small assets or a test recipe on the local Docker demo node. The dashboard owns the named volume `project-files`. Its contents survive dashboard replacement. Source files stay in storage. The workbench runs supported JSON experiment recipes after you review the imported settings and click **Start run**.
+
+1. Select the local file and choose its relative destination, such as `recipes/continuity.json`. Both views let you choose whether the file should be executable on Linux.
+2. Select **Preview change**. Review the destination, size and proposed permissions, then select **Apply change**. Advanced view adds SHA-256 verification and six exact Linux modes from `0600` to `0755`. Switching views preserves the draft and its effective permissions.
+3. Use the stored file's actions to download it, change permissions, or review and confirm removal. For JSON, **Open in workbench** checks the recipe before filling in a draft. For a first run, try a file containing `{"name":"Continuity check","pair":"B","scenario":"normal","duration":12}`.
+
+The local demo accepts up to 128 files, 1 MiB per file, with four concurrent uploads and a 30-second upload deadline per dashboard worker. Previews and applies recheck the selected file. If another edit wins, the later conflicting save returns HTTP 409 and preserves the winning contents. Paths are relative to the project volume. Regular files and directories are supported.
+
+### Interpreting recorded evidence
+
 The recorder stores runs in SQLite on the named Compose volume `experiment-records`. Restarting the recorder preserves committed rows and marks any unfinished run as interrupted. One recorder accepts one active job, lists the latest 100 runs, and caps its archive at 500. Keep the run ID or export for older experiments. An explicit `DELETE /api/runs/{run_id}` removes a finished run. Ordinary `docker compose down` preserves the volume. Cache and sample limits apply to this local single-node demo.
 
 Source sequence numbers identify gaps between the first and last observed numbers for each publisher session. Edge-of-run losses require a separate publisher log. Optional cgroup v2 counters report cumulative CPU microseconds and current memory bytes visible to the recorder container, with null values on unsupported systems.
+
+MQTT rows in new JSON and CSV exports include `received_elapsed_s`, measured when the recorder receives a message. The separate `elapsed_s` is sampled when the recorder writes the observation. Older runs retain their original timing fields. During a failure to commit the final run state, the recorder retains the run slot and retries every five seconds. The browser paginates raw evidence in groups of 100.
 
 Run the end-to-end check with the demo running. It records four 12-second scenarios, exercises duplicate start requests and manual capture, checks the interruption/recovery evidence, and validates both export formats. The test leaves the four runs in the archive for inspection.
 
@@ -83,6 +99,13 @@ Use `--url http://127.0.0.1:8080` if you changed the dashboard port. The smoke c
 
 ```sh
 python -m unittest discover -s tests
+```
+
+The browser regression tests use Node, `playwright-core` and Chromium. Set `PLAYWRIGHT_MODULE` for a non-default module path and `BROWSER_CHANNEL` for an installed browser such as `msedge`. Run the following from the repository root. The final command needs the running Linux Compose demo and an available recorder. It stages a temporary file, changes its Linux permissions, starts a 12-second experiment and checks the exported observations.
+
+```sh
+node --test tests/monitor-browser.cjs tests/workbench-browser.cjs tests/workspace-browser.cjs
+node --test tests/smoke_workspace.cjs
 ```
 
 Shut down the demo with `docker compose --profile demo down`.

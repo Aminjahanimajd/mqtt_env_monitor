@@ -16,9 +16,21 @@ def check(condition, explanation):
 
 
 def exercise(base):
+    base = base.rstrip("/")
+    # Compose can publish the port before either Python service is ready.
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            with urlopen(f"{base}/api/runs", timeout=2) as response:
+                check(isinstance(json.load(response), list), "Expected a recorder history list")
+            break
+        except OSError as error:
+            if time.monotonic() >= deadline or (isinstance(error, HTTPError) and error.code < 500):
+                raise
+            time.sleep(0.3)
     for scenario in ("link", "service", "reserve", "normal"):
         rid = str(uuid4())
-        url = f"{base.rstrip('/')}/api/runs/{rid}"
+        url = f"{base}/api/runs/{rid}"
         body = json.dumps({"name": f"Validation · {scenario}", "scenario": scenario, "pair": "B",
                            "duration": 12, "interval": 1, "threshold": 8, "recorder_resources": True,
                            "minimum_messages": 10000 if scenario == "reserve" else 1}).encode()
@@ -59,6 +71,8 @@ def exercise(base):
         for row in report["evidence"]:
             if row["kind"] == "probe":
                 check("recorder_memory_bytes" in row and "recorder_cpu_usec" in row, "Missing resource fields")
+            if row["kind"] == "mqtt":
+                check(0 <= row["received_elapsed_s"] < 12, "MQTT receipt falls outside the experiment")
         check(summary["unknown_probes"] == 0, "Unexpected transport or payload failure")
         for key, expected in (("buffered_probes", "link"), ("service_errors", "service"), ("low_reserve", "reserve")):
             check((summary[key] > 0) == (scenario == expected), f"{key} mismatch")
@@ -69,6 +83,9 @@ def exercise(base):
             rows = list(csv.DictReader(StringIO(response.read().decode())))
         check(len(rows) == len(report["evidence"]), "CSV must contain every recorded observation")
         check(all(row["run_id"] == rid for row in rows), "Unexpected run in CSV")
+        for row, original in zip(rows, report["evidence"], strict=True):
+            if original["kind"] == "mqtt":
+                check(float(row["received_elapsed_s"]) == original["received_elapsed_s"], "CSV receipt time drift")
         print(scenario, rid, summary, flush=True)
 
 
