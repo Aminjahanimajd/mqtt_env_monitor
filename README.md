@@ -6,6 +6,8 @@ A Docker Compose demo that shows MQTT temperature readings alongside simulated Q
 
 ## Start the demo
 
+For the distributed experiment, see the [two-board setup, measurement protocol and rollback](docs/two-pi.md).
+
 Requires Docker with the Compose plugin.
 
 ```sh

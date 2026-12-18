@@ -1,0 +1,14 @@
+# ARM64 images loaded from the offline kit. Use with docker-compose.yml + compose.lab.yml.
+services:
+  mqtt:
+    image: phoqpi-broker:2.1.4
+    platform: linux/arm64
+  dashboard:
+    image: phoqpi-demo:latest
+    platform: linux/arm64
+  recorder:
+    image: phoqpi-demo:latest
+    platform: linux/arm64
+  qkd-mock:
+    image: phoqpi-demo:latest
+    platform: linux/arm64
