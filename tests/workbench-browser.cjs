@@ -179,6 +179,7 @@ test("large evidence sets render a bounded page and allow inspection back to the
   );
   await page.click("#records summary");
   const rows = page.locator("#observations tr");
+  await rows.first().waitFor({ state: "attached" });
   assert.equal(await rows.count(), 100);
   assert.match(await rows.first().innerText(), /Message 1234/);
   assert.equal(await rows.first().locator("td").first().innerText(), "0.50 s");

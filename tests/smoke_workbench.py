@@ -4,6 +4,7 @@ import argparse
 import csv
 from io import StringIO
 import json
+from pathlib import Path
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -15,7 +16,7 @@ def check(condition, explanation):
         raise AssertionError(explanation)
 
 
-def exercise(base):
+def exercise(base, output=None):
     base = base.rstrip("/")
     # Compose can publish the port before either Python service is ready.
     deadline = time.monotonic() + 30
@@ -80,7 +81,13 @@ def exercise(base):
         with urlopen(url + "/export/json", timeout=4) as response:
             check(json.load(response) == report, "Archived JSON must match the run snapshot")
         with urlopen(url + "/export/csv", timeout=4) as response:
-            rows = list(csv.DictReader(StringIO(response.read().decode())))
+            raw_csv = response.read()
+            rows = list(csv.DictReader(StringIO(raw_csv.decode())))
+        if output:
+            folder = output / rid
+            folder.mkdir(parents=True)
+            (folder / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+            (folder / "report.csv").write_bytes(raw_csv)
         check(len(rows) == len(report["evidence"]), "CSV must contain every recorded observation")
         check(all(row["run_id"] == rid for row in rows), "Unexpected run in CSV")
         for row, original in zip(rows, report["evidence"], strict=True):
@@ -92,4 +99,6 @@ def exercise(base):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8000")
-    exercise(parser.parse_args().url)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    exercise(args.url, args.output)

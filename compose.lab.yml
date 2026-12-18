@@ -1,0 +1,20 @@
+# Compose 2.24.4+ overlay. Use an isolated project and its own loopback ports.
+services:
+  mqtt:
+    container_name: !reset null
+    volumes: !override
+      - ./mqtt_server/config:/mosquitto/config:ro
+      - broker-data:/mosquitto/data
+      - broker-log:/mosquitto/log
+  dashboard:
+    image: ${COMPOSE_PROJECT_NAME}-demo
+  recorder:
+    image: ${COMPOSE_PROJECT_NAME}-demo
+  qkd-mock:
+    image: ${COMPOSE_PROJECT_NAME}-demo
+  sensor-demo:
+    image: ${COMPOSE_PROJECT_NAME}-demo
+    profiles: !override ["baseline"]
+volumes:
+  broker-data:
+  broker-log:
