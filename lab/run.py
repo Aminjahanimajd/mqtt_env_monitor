@@ -21,6 +21,23 @@ def wait_until(target):
     sleep(max(0, target - monotonic()))
 
 
+def wait_for_api(api, timeout=60):
+    """Retry only the read-only readiness check, never a measured operation."""
+    deadline = monotonic() + timeout
+    while True:
+        try:
+            response = api.get("/api/runs")
+            if response.status_code not in (502, 503, 504):
+                response.raise_for_status()
+                response.json()
+                return
+        except httpx.TransportError:
+            pass
+        if monotonic() >= deadline:
+            raise RuntimeError("Recorder API unavailable. Check B and the API tunnel.")
+        sleep(1)
+
+
 def experiment(options, case, repeat):
     rid = str(uuid4())
     folder = options.output / rid
@@ -74,8 +91,8 @@ def experiment(options, case, repeat):
         client.on_disconnect = disconnected
         started = False
         try:
+            wait_for_api(api)
             connect()
-            api.get("/api/runs").raise_for_status()
             api.put(url, json=recipe).raise_for_status()
             started = True
             start = monotonic()

@@ -1,4 +1,8 @@
 import unittest
+from unittest.mock import patch
+
+import httpx
+from lab.run import wait_for_api
 
 from lab.analyze import reconcile, recovery, resources
 
@@ -12,6 +16,26 @@ def sent(stream, number, at=1):
 
 
 class LabTests(unittest.TestCase):
+    @patch("lab.run.sleep")
+    def test_api_cold_start(self, sleep):
+        codes = iter([None, 503, 200])
+
+        def serve(request):
+            code = next(codes)
+            if code is None:
+                raise httpx.RemoteProtocolError("starting")
+            return httpx.Response(code, json=[])
+
+        with httpx.Client(base_url="http://test", transport=httpx.MockTransport(serve)) as api:
+            wait_for_api(api)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_api_unreachable(self):
+        transport = httpx.MockTransport(lambda req: httpx.Response(503))
+        with httpx.Client(base_url="http://test", transport=transport) as api:
+            with self.assertRaises(RuntimeError):
+                wait_for_api(api, timeout=0)
+
     def test_loss_at_edges_duplicate_and_restart(self):
         events = [sent("a", i) for i in range(1,5)] + [sent("b", 1)]
         rows = [receipt("a", 3), receipt("a", 2), receipt("a", 2), receipt("b", 1)]
