@@ -1,6 +1,36 @@
-# IoT environmental monitor and QKD demo
+# Edge telemetry under interruption and simulated QKD key scarcity
 
-A Docker Compose demo that shows MQTT temperature readings alongside simulated Quantum Key Distribution (QKD) service status. It shows how a monitor can distinguish low key availability from an unavailable status endpoint while IoT telemetry stays live.
+What happens to urgent alarms when an edge device reconnects with a backlog? This Python and Docker Compose testbed pairs an MQTT publisher with an independent SQLite recorder, a FastAPI dashboard and a simulated Quantum Key Distribution (QKD) status service.
+
+**The main trade-off.** With a limited simulated key budget, alarm-first scheduling confirmed 45 of 45 alarms within two seconds. First-in-first-out scheduling confirmed zero within that deadline but stored five more samples by the cutoff. The same 80-sample synthetic pump trace ran three times per policy and budget on two Raspberry Pi 4 boards.
+
+| Limited budget, three trials each | Confirmed alarms within 2 s | Stored by cutoff | Queued |
+|---|---:|---:|---:|
+| Direct | 27/45 | 153/240 | 0 |
+| Durable FIFO | 0/45 | 227/240 | 13 |
+| Alarm first | 45/45 | 222/240 | 18 |
+
+![Recorded comparison of alarm confirmations and total delivery by policy](docs/priority-results.png)
+
+**Verify the numbers** with `python evidence/verify.py` from the repository root. This offline check requires Python 3.11+ and uses only the standard library. See [sample-level evidence](evidence/README.md), [experimental design and limitations](docs/resilience.md) and [monitoring fault tests](docs/physical-results.md).
+
+The network, local storage and acknowledgments were measured on physical hardware. Key supply is a scheduling assumption. This project did not perform BB84, use QKD-derived keys or test an optical link. The short trials characterize one workload on one Wi-Fi hotspot.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  A[Pi A · Python publisher] --> Q[SQLite outbox for buffered policies]
+  Q --> B[Pi B · Mosquitto]
+  A -->|Direct mode| B
+  B --> R[Receiver · SQLite]
+  R -->|Confirmation via MQTT| A
+  B --> D[Live dashboard]
+  S[Simulated QKD status] --> D
+  D --> L[Laptop via SSH]
+```
+
+The live monitor and two experiment suites use separate MQTT topics. The basic demo below runs on one computer with a synthetic temperature source.
 
 ![Dashboard with live simulated temperature, QKD status, and an outage and recovery history](docs/dashboard-demo.png)
 
