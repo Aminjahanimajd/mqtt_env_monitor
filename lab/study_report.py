@@ -129,7 +129,8 @@ def build(root):
           <strong>{alarms} / {total('alarms')}</strong> alarms within 2 s
           <meter value="{alarms}" max="{total('alarms')}"></meter>
           <p>Routine on time <b>{total('routine_timely')} / {65*len(group)}</b></p>
-          <p>Stored <b>{total('received')} / {N*len(group)}</b></p>
+          <p>Confirmed by cutoff <b>{total('acked')} / {N*len(group)}</b></p>
+          <p>Stored eventually <b>{total('received')} / {N*len(group)}</b></p>
           <p>Still queued <b>{total('pending')}</b> &middot; extra copies <b>{total('duplicates')}</b></p>
           <p>Outage batch fully acknowledged in {sum(r['outage_batch_ack_ms'] is not None for r in group)} of {len(group)} trials</p></article>""")
     data = ""

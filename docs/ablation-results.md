@@ -4,13 +4,13 @@
 
 **Changing the queue order made the largest consistent difference.** Moving alarms ahead of routine samples increased timely alarm confirmations in all 12 blocks. Adding a two-credit reserve on top of that improved three blocks and tied in nine. Under the tested interruption, the combined policy met every alarm deadline, while FIFO stored the most total readings.
 
-| Policy | Timely alarm ACKs | Timely routine ACKs | Unique rows stored | Pending on sender | Extra copies | Timeouts |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| FIFO | 0/180 | 240/780 | 908/960 | 52 | 0 | 0 |
-| Priority only | 150/180 | 240/780 | 824/960 | 137 | 22 | 23 |
-| Priority with reserve | 180/180 | 234/780 | 871/960 | 90 | 4 | 4 |
+| Policy | Timely alarm ACKs | Timely routine ACKs | Confirmed by cutoff | Eventually stored | Pending on sender | Extra copies | Timeouts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| FIFO | 0/180 | 240/780 | 908/960 | 908/960 | 52 | 0 | 0 |
+| Priority only | 150/180 | 240/780 | 823/960 | 824/960 | 137 | 22 | 23 |
+| Priority with reserve | 180/180 | 234/780 | 870/960 | 871/960 | 90 | 4 | 4 |
 
-An alarm is timely if the sender sees the receiver's application acknowledgement within two seconds of scheduled generation. All 180 FIFO alarms eventually reached storage by cutoff. One stored record in each priority arm was still awaiting acknowledgement at cutoff, so pending and received counts overlap. A duplicate means another delivery of the same (run, sequence) item, not an extra unique row.
+An alarm is timely if the sender sees the receiver's application acknowledgement within two seconds of scheduled generation. All 180 FIFO alarms eventually reached storage by cutoff. Each priority arm had one record present in the final receiver database without a sender acknowledgement at cutoff. Both appear to have reached the receiver late. Storage comparisons below use eventual counts. See the [scientific audit](scientific-audit.md). A duplicate means another delivery of the same (run, sequence) item, not an extra unique row.
 
 ## Within-block comparisons
 

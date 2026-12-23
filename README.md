@@ -2,7 +2,7 @@
 
 What happens to urgent alarms when an edge device reconnects with a backlog? This Python and Docker Compose testbed pairs an MQTT publisher with an independent SQLite recorder, a FastAPI dashboard and a simulated Quantum Key Distribution (QKD) status service.
 
-[Three-arm follow-up and operator guide](docs/two-pi-study.md) · [Initial two-board measurements](docs/physical-results.md) · [Original scheduling study](docs/resilience.md)
+[Scientific audit](docs/scientific-audit.md) · [Three-arm follow-up and operator guide](docs/two-pi-study.md) · [Initial two-board measurements](docs/physical-results.md) · [Original scheduling study](docs/resilience.md)
 
 In the [36-trial follow-up](docs/ablation-results.md), FIFO confirmed 0/180 alarms within two seconds, priority alone confirmed 150/180, and adding a two-credit reserve confirmed 180/180. Priority improved all 12 blocks. Adding the reserve improved three blocks and tied in nine. FIFO stored the most total readings. Recount all 2,880 scheduled samples with `python lab/study_extract.py evidence/ablation`.
 
