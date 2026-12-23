@@ -6,6 +6,8 @@ A Docker Compose demo that shows MQTT temperature readings alongside simulated Q
 
 ## Start the demo
 
+See the [physical Raspberry Pi results](docs/physical-results.md) for 15 measured trials using synthetic telemetry and simulated QKD status.
+
 For the distributed experiment, see the [two-board setup, measurement protocol and rollback](docs/two-pi.md) and [laptop results with a two-minute demo](docs/laptop-results.md).
 
 Requires Docker with the Compose plugin.
