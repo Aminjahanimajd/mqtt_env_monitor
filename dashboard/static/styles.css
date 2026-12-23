@@ -149,3 +149,7 @@ td:first-child { white-space: nowrap; }
 @media (prefers-reduced-motion: no-preference) {
   button, .button-link { transition: background-color 120ms ease, border-color 120ms ease; }
 }
+.soak { margin-bottom: 1rem; }
+.soak progress { display: block; width: 100%; margin-top: .9rem; accent-color: var(--mint); }
+.soak .metrics { display: flex; flex-wrap: wrap; gap: 1rem 2rem; }
+.soak .panel-heading, .soak .panel-footer { flex-wrap: wrap; gap: .65rem; }

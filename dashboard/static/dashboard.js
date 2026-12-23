@@ -111,6 +111,7 @@ function drawChart() {
 new ResizeObserver(drawChart).observe(chart.parentElement);
 
 function renderSensor(sensor) {
+  if (sensor.has_study && !checkingStability) { checkingStability = true; readStability(); }
   element("study-link").hidden = !sensor.has_study;
   element("results-link").hidden = !sensor.has_results;
   const cpu = sensor.source === "pi-a-cpu";
@@ -259,4 +260,37 @@ for (const button of buttons) {
   });
 }
 
+let checkingStability = false;
 refresh();
+
+async function readStability() {
+  const panel = element("soak");
+  try {
+    const response = await fetch("/static/observations/receiver.json", {
+      cache:"no-store", signal:AbortSignal.timeout(3500)
+    });
+    if (!response.ok) throw Error("No stability checkpoint");
+    const s = await response.json();
+    if (![s.due,s.planned,s.api_ok,s.fresh_connected,s.missed_slots,s.recorded].every(Number.isSafeInteger) ||
+        s.due < 0 || s.planned <= 0 || s.due > s.planned ||
+        s.recorded + s.missed_slots !== s.due || !Number.isFinite(s.updated_epoch)) throw Error("Bad checkpoint");
+    panel.hidden = false;
+    const stale = Date.now()/1000 - s.updated_epoch > 100;
+    const badge = s.window_ended ? ["Window ended", "neutral"] :
+      stale ? ["Stale checkpoint","warn"] : ["Collecting", "ok"];
+    setBadge("soak-state", badge);
+    const date = t => new Date(t*1000).toLocaleString();
+    setText("soak-window", date(s.start_epoch) + " – " + date(s.end_epoch) + " · One check every 10 seconds");
+    const bar = element("soak-progress");
+    bar.max = s.planned;
+    bar.value = s.due;
+    setText("soak-ok", s.api_ok + " / " + s.due);
+    setText("soak-fresh", s.fresh_connected + " / " + s.due);
+    setText("soak-missed", String(s.missed_slots));
+    setText("soak-updated", "Checkpoint " + date(s.updated_epoch) + " · " + s.due + " of " + s.planned);
+  } catch {
+    if (!panel.hidden) setBadge("soak-state",["Checkpoint unavailable","warn"]);
+  } finally {
+    setTimeout(readStability, 30000);
+  }
+}

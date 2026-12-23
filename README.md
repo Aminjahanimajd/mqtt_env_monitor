@@ -2,7 +2,11 @@
 
 What happens to urgent alarms when an edge device reconnects with a backlog? This Python and Docker Compose testbed pairs an MQTT publisher with an independent SQLite recorder, a FastAPI dashboard and a simulated Quantum Key Distribution (QKD) status service.
 
-**The main trade-off.** With a limited simulated key budget, alarm-first scheduling confirmed 45 of 45 alarms within two seconds. First-in-first-out scheduling confirmed zero within that deadline but stored five more samples by the cutoff. The same 80-sample synthetic pump trace ran three times per policy and budget on two Raspberry Pi 4 boards.
+[Three-arm follow-up and operator guide](docs/two-pi-study.md) · [Initial two-board measurements](docs/physical-results.md) · [Original scheduling study](docs/resilience.md)
+
+The follow-up separates queue priority from the two-credit reserve. It also includes a disposable recorder restart test, paired monitoring-cost measurements, local Quantum Network Explorer imports and a bounded 24-hour stability observer.
+
+**Original scheduling experiment.** With a limited simulated key budget, alarm-first scheduling confirmed 45 of 45 alarms within two seconds. First-in-first-out scheduling confirmed zero within that deadline but stored five more samples by the cutoff. The same 80-sample synthetic pump trace ran three times per policy and budget on two Raspberry Pi 4 boards.
 
 | Limited budget, three trials each | Confirmed alarms within 2 s | Stored by cutoff | Queued |
 |---|---:|---:|---:|

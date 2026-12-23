@@ -1,5 +1,6 @@
 """Bounded observation of the live two-Pi dashboard, run independently on each board."""
 import argparse
+from http.client import HTTPException
 import json
 import math
 import os
@@ -29,7 +30,7 @@ def probe():
                 "sensor":s["state"], "broker":s["broker_state"], "gate":s.get("gate"),
                 "sequence":latest.get("sequence"), "stream":latest.get("stream_id"),
                 "qkd":q["state"], "stale":q["key_data_stale"]}
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+    except (OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError) as e:
         return {"api":type(e).__name__}
 
 
@@ -85,7 +86,7 @@ def summarize(db, now):
                 p95_ms=sorted(latencies)[math.ceil(.95*ok)-1] if ok else None)
 
 
-def run(root, slots):
+def run(root, slots, publish=None):
     root.mkdir(exist_ok=True)
     db = sqlite3.connect(root/"soak.db")
     try:
@@ -101,6 +102,10 @@ def run(root, slots):
             tmp = root/"summary.tmp"
             tmp.write_text(json.dumps(summarize(db,time()),indent=2))
             os.replace(tmp,root/"summary.json")
+            if publish:
+                public_tmp = publish.with_suffix(".tmp")
+                public_tmp.write_bytes((root/"summary.json").read_bytes())
+                os.replace(public_tmp,publish)
         while True:
             now=time()
             if now < start-30:
@@ -127,8 +132,11 @@ def run(root, slots):
 if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root",type=Path)
-    parser.add_argument("--slots",type=int,choices=None,default=8640)
+    parser.add_argument("--slots",type=int,default=8640)
+    parser.add_argument("--publish",type=Path,help="Optional aggregate-only JSON path in a dedicated directory")
     args=parser.parse_args()
     if not 1<=args.slots<=8640:
         parser.error("Provide 1 to 8640 ten-second slots")
-    run(args.root,args.slots)
+    if args.publish and args.publish.suffix != ".json":
+        parser.error("Publish path must end in .json")
+    run(args.root,args.slots,args.publish)

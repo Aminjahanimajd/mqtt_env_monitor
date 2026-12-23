@@ -117,3 +117,18 @@ test("QNE import is local, bounded and exports only aggregates", async t => {
   await page.getByText(/Choose a QNE/).waitFor();
   assert.equal(await page.locator("#qne-save").isHidden(),true);
 });
+test("stability window shows fresh samples over all due slots and marks stale checkpoints", async t => {
+  const data = overview([reading(1,1,"first")]);
+  data.sensor.has_study = true;
+  const page = await monitorPage(t, () => ({ json:data }));
+  const time = Date.now()/1000;
+  await page.route(origin+"/static/observations/receiver.json",route => route.fulfill({ json:{
+    planned:8640, due:24, recorded:22, api_ok:21, fresh_connected:19, missed_slots:2,
+    updated_epoch:time-200, start_epoch:time-440, end_epoch:time+85960, window_ended:false
+  }}));
+  await page.goto(origin);
+  await page.getByText("Stale checkpoint").waitFor();
+  assert.equal(await page.locator("#soak-fresh").textContent(),"19 / 24");
+  assert.equal(await page.locator("#soak-missed").textContent(),"2");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+});

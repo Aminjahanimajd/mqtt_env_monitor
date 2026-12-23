@@ -33,6 +33,23 @@
       <span class="demo-label" id="demo-label">Local simulation</span>
     </div>
 
+    <section class="panel soak" id="soak" hidden aria-labelledby="soak-title">
+      <div class="panel-heading">
+        <h2 id="soak-title">Stability observation · Pi B</h2>
+        <span class="badge" id="soak-state">Checking</span>
+      </div>
+      <p class="timestamp" id="soak-window"></p>
+      <progress id="soak-progress" max="1" value="0" aria-label="Elapsed sampling slots"></progress>
+      <dl class="metrics">
+        <div><dt>Dashboard reachable</dt><dd id="soak-ok">—</dd></div>
+        <div><dt>Fresh Pi A telemetry</dt><dd id="soak-fresh">—</dd></div>
+        <div><dt>Missing checks</dt><dd id="soak-missed">—</dd></div>
+      </dl>
+      <div class="panel-footer">
+        <span id="soak-updated"></span>
+        <a href="/static/observations/receiver.json" download>Summary JSON</a>
+      </div>
+    </section>
     <div class="dashboard-grid">
       <section class="panel" aria-labelledby="telemetry-heading">
         <div class="panel-heading">

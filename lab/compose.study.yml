@@ -12,6 +12,7 @@ services:
     restart: unless-stopped
     volumes:
       - ./dashboard/qkd_mock.py:/app/dashboard/qkd_mock.py:ro
+      - ./dashboard/static/observations:/app/dashboard/static/observations:ro
       - ./dashboard/static/styles.css:/app/dashboard/static/styles.css:ro
       - ./dashboard/static/qne.js:/app/dashboard/static/qne.js:ro
       - type: bind

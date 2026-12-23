@@ -72,6 +72,8 @@ def load(root, smoke=False):
     topic = PREFIX + ("smoke/" if smoke else "study/")
     require(plan["orders"] == orders and plan["topic"] == topic and plan["seed"] == SEED,
             "unexpected trial design")
+    require(plan["sample_period_s"]==PERIOD and plan["alarm_deadline_s"]==2,
+            "timing plan mismatch")
     rows = []
     with closing(readonly(root/"receiver/receiver.db")) as db:
         require(db.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "receiver integrity")
@@ -82,6 +84,9 @@ def load(root, smoke=False):
             row = audit(path, db, resources)
             row["outage_batch_ack_ms"] = drain
             row["epoch"] = events[0]["epoch"]
+            require(abs(events[-1]["epoch"]-row["epoch"]-events[-1]["t"])<0.25,
+                    "wall clock jump during trial")
+            require(row["received"]<=N and row["alarms"]==15,"unexpected sample count")
             for side in resources:
                 require(row[side+"_samples"] >= 20, "incomplete resource capture")
             rows.append(row)
