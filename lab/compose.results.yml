@@ -1,0 +1,10 @@
+# Add only after copying the generated report into the receiver kit.
+services:
+  dashboard:
+    volumes:
+      - type: bind
+        source: ./dashboard/static/resilience.html
+        target: /app/dashboard/static/resilience.html
+        read_only: true
+        bind:
+          create_host_path: false

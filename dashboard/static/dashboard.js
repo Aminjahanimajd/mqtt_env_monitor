@@ -110,6 +110,7 @@ function drawChart() {
 new ResizeObserver(drawChart).observe(chart.parentElement);
 
 function renderSensor(sensor) {
+  element("results-link").hidden = !sensor.has_results;
   const cpu = sensor.source === "pi-a-cpu";
   setText("demo-label", cpu ? "Pi A live sensor · QKD simulated" : "Local simulation");
   setText("telemetry-heading", cpu ? "Pi A · CPU temperature" : "IoT telemetry");

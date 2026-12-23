@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edge delivery lab · Field results</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e8eff7;background:#0a1119;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1140px,94%);margin:32px auto}h1{font-size:clamp(30px,5vw,52px);letter-spacing:-.05em;line-height:1.04;margin:16px 0}
+h2{font-size:21px;margin:0 0 6px}p,small,th{color:#b0c1d5}p{margin:6px 0 16px}
+.kicker{font:600 12px monospace;letter-spacing:.13em;color:#69e8c7}
+section,article{background:#121e2c;border:1px solid #293d51;border-radius:16px;padding:22px;margin-top:18px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}article{margin:0;padding:16px}
+.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+select,button{background:#1b2c40;border:1px solid #456077;color:#edf5ff;border-radius:8px;font:inherit;padding:7px;cursor:pointer}
+label{color:#c1d4e5;font-size:14px}b{color:#69e8c7}strong{font-size:28px;display:block;font-variant-numeric:tabular-nums}
+meter{width:100%;height:13px;border:0;background:#2c4056;border-radius:8px;display:block;margin:10px 0}
+meter::-webkit-meter-bar{background:#2c4056;border:0}meter::-webkit-meter-optimum-value{background:#55d9b8}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}td,th{padding:9px 11px;text-align:right;border-bottom:1px solid #293d51}td:first-child,th:first-child{text-align:left}
+.scroll{overflow:auto}summary{cursor:pointer;color:#79dece;padding:12px 0}canvas{width:100%;height:200px;display:block}
+input{width:100%;accent-color:#69e8c7}output{color:#e6eff9;display:block;font:14px/1.8 monospace} .amber{color:#ffbc68}
+#run{font-size:12px;overflow-wrap:anywhere}button{font-size:14px}footer{margin:24px 0;color:#9eb3c9}
+@media(max-width:720px){.grid{grid-template-columns:1fr}section{padding:15px}main{margin:18px auto}}
+</style></head>
+<body><main>
+<div class="kicker">AI-PHOQUS PREPARATION / TWO-BOARD STUDY</div>
+<h1>Can alarms beat the backlog?</h1>
+<p>Raspberry Pi 4 × 2 · 2.4 GHz Wi-Fi · MQTT via SSH · 18 physical trials<br>
+Synthetic pump signals and simulated key credits. Archived results, no optical measurements.</p>
+<div class="flex"><label>Simulated credit capacity &nbsp;<select id="profile"><option value="scarce">Scarce · 5</option><option value="ample">Ample · 100</option></select></label>
+<button id="download">Download trial metrics ↓</button></div>
+<section><h2>Alarm confirmations within two seconds</h2>
+<p>Three trials per policy. The clock starts at the planned sample time and stops on Pi A when Pi B confirms storage.</p>
+<div class="grid" id="cards"></div>
+<div class="scroll"><table><thead><tr><th>Policy</th><th>Stored on B</th><th>Routine on time</th><th>Queued at end</th><th>Skipped</th><th>Retry duplicates</th></tr></thead><tbody id="counts"></tbody></table></div>
+<small>Each policy generates 240 samples, including 45 alarms. A pending sample can still be replayed. A skipped sample was never dispatched.</small></section>
+<section>
+<div class="flex"><h2>Replay a trial</h2>
+<div><label>Policy <select id="policy"><option value="adaptive">Alarm first</option><option value="fifo">FIFO</option><option value="direct">Direct</option></select></label>
+<label>Repeat <select id="repeat"><option>1</option><option>2</option><option>3</option></select></label></div></div>
+<p><b>● Queue depth</b> &nbsp; <span class="amber">● Credits available</span> &nbsp; Shaded intervals show the MQTT disconnect and unknown status.</p>
+<canvas id="chart" role="img" aria-label="Queue depth and simulated credit count before each scheduled sample"></canvas>
+<label>Inspect a scheduled sample<input id="tick" type="range" min="0" max="79" value="44"></label>
+<output id="detail"></output><small id="run"></small>
+<details><summary>How the experiment works</summary>
+<p>Each trial lasts 24 seconds. Pi A generates samples at 4 Hz for 20 seconds, then allows four seconds for draining the queue. Only the publisher disconnects from 5 to 11 s. Credit generation pauses during that interval. Credit status is unknown from 14 to 15 s, blocking all policies. The simulation starts full, generates four credits per second outside the pause and charges one for every dispatch. The adaptive policy reserves two for alarms until the drain period.</p>
+<p>The pump alarm requires two consecutive vibration and temperature readings at or above 8 mm/s and 79 °C. These illustrative thresholds are specific to this exercise. All three policies see the same synthetic signals.</p></details>
+</section>
+<section><h2>Resource cost</h2>
+<p>Median of three per-run values for the selected budget. CPU is process time as a percentage of one core. RSS is sampled process memory. Host CPU temperatures are separate from synthetic pump temperatures.</p>
+<div class="scroll"><table><thead><tr><th>Policy</th><th>A CPU</th><th>A peak RSS</th><th>B CPU</th><th>B peak RSS</th><th>A / B peak °C</th><th>p95 ACK</th></tr></thead><tbody id="resources"></tbody></table></div>
+<small>p95 excludes missing acknowledgments. Check delivery totals before interpreting latency. Pi B metrics cover the receiver process only.</small></section>
+<section><div class="kicker">SEPARATE SYNTHETIC EXERCISE</div><h2>Maintenance warning · six minutes ahead</h2>
+<p>Can a ten-sample linear trend anticipate 8 mm/s? Compare it with carrying the current reading forward. Each of four patterns has ten seeded traces. No predictions control a physical machine.</p>
+<div class="scroll"><table><thead><tr><th>Pattern</th><th>Baseline MAE</th><th>Trend MAE</th><th>Early hits</th><th>Missed</th><th>False warnings</th></tr></thead><tbody id="maintenance"></tbody></table></div>
+<p>Mean absolute error (MAE) uses mm/s. Early warning counts use overlapping forecast windows that start below the threshold. They are not independent failures.</p>
+<label>Example trace <select id="pattern"><option value="wear">Gradual wear</option><option value="steady">Stable</option><option value="temporary">Temporary rise</option><option value="step">Sudden change</option></select></label>
+<p><b>● Actual future vibration</b> &nbsp; <span class="amber">● Earlier forecast</span></p>
+<canvas id="prediction" role="img" aria-label="Actual and predicted vibration by minute"></canvas></section>
+<footer>Three short repetitions per condition on one hotspot. One credit per dispatch is a scheduling assumption. This experiment makes no claim about BB84, optical key rates or real machinery.</footer>
+</main><script>
+const data=/*DATA*/;
+const el=id=>document.getElementById(id);
+const labels={direct:"Direct",fifo:"Durable FIFO",adaptive:"Alarm first"};
+const sum=(list,k)=>list.reduce((v,r)=>v+r[k],0);
+const cell=items=>"<tr>"+items.map(x=>"<td>"+x+"</td>").join("")+"</tr>";
+function plot(id,points,steps,selected){
+ const c=el(id),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;
+ c.width=w*d;c.height=h*d;const g=c.getContext("2d");g.scale(d,d);
+ const x=i=>36+(w-55)*i/(points.length-1),peak=Math.max(1,...points.flat().filter(x=>x!=null)),y=v=>h-29-(h-45)*v/peak;
+ if(id==="chart"){g.fillStyle="#344154";for(const [a,b] of [[20,44],[56,60]])g.fillRect(x(a),10,x(b)-x(a),h-39)}
+ g.font="12px system-ui";g.fillStyle="#b6cadd";g.strokeStyle="#42586d";
+ for(const n of [0,peak/2,peak]){g.fillText(+n.toFixed(1),2,y(n)+4);g.beginPath();g.moveTo(36,y(n));g.lineTo(w-19,y(n));g.stroke()}
+ for(const [i,t] of steps)g.fillText(t,x(i)-8,h-7);
+ ["#60e3bd","#ffbc68"].forEach((color,j)=>{g.beginPath();g.strokeStyle=color;g.lineWidth=2;let first=true;
+ points.forEach((v,i)=>{if(v[j]==null){first=true;return}if(first)g.moveTo(x(i),y(v[j]));else g.lineTo(x(i),y(v[j]));first=false});g.stroke()});
+ if(selected!=null){g.strokeStyle="#fff";g.lineWidth=1;g.beginPath();g.moveTo(x(selected),10);g.lineTo(x(selected),h-29);g.stroke()}
+}
+function render(){
+ let cards="",counts="",resources="";
+ const rows=data.trials.filter(r=>r.profile===el("profile").value);
+ for(const [id,title] of Object.entries(labels)){
+  const group=rows.filter(r=>r.policy===id),s=k=>sum(group,k);
+  const mid=k=>{const values=group.map(r=>r[k]).filter(Number.isFinite).sort((a,b)=>a-b);return values.length===3?+values[1].toFixed(2):"—"};
+  const hits=group.map(r=>r.alarm_timely);
+  cards+="<article>"+title+"<strong>"+s("alarm_timely")+" / "+s("alarms")+"</strong><meter aria-label='"+title+"' value='"+s("alarm_timely")+"' max='"+s("alarms")+"'></meter><small>Per trial · "+hits.join(" / ")+" of 15</small></article>";
+  counts+=cell([title,s("received")+" / 240",s("routine_timely")+" / 195",s("pending"),s("skipped"),s("duplicates")]);
+  resources+=cell([title,mid("sender_cpu_pct")+"%",mid("sender_peak_rss_mib")+" MiB",mid("receiver_cpu_pct")+"%",mid("receiver_peak_rss_mib")+" MiB",mid("sender_peak_temp_c")+" / "+mid("receiver_peak_temp_c"),mid("p95_ack_ms")+" ms"]);
+ }
+ el("cards").innerHTML=cards;el("counts").innerHTML=counts;el("resources").innerHTML=resources;
+ const r=rows.find(r=>r.policy===el("policy").value&&r.repeat===+el("repeat").value),i=+el("tick").value,p=r.samples[i];
+ plot("chart",r.samples.map(t=>[t.depth,t.known?t.left:null]),[[0,"0 s"],[20,"5"],[44,"11"],[56,"14"],[79,"20"]],i);
+ el("detail").textContent=p.t.toFixed(2)+" s · "+(p.alarm?"ALARM":"Routine")+" · "+p.vibration+" mm/s · "+p.celsius+" °C · Queue "+p.depth+" · Credits "+(p.known?p.left:"unknown")+" · "+(p.ack==null?"Unconfirmed":"ACK "+Math.round(1000*(p.ack-p.t))+" ms");
+ el("run").textContent="Trial "+r.run+" · Sampling ends at 20 s. Totals include the drain period.";
+ el("maintenance").innerHTML=data.scores.filter(s=>s.model==="predicted").map(s=>cell([s.mode,data.scores.find(x=>x.mode===s.mode&&x.model==="current").mae,s.mae,s.hits,s.missed,s.false])).join("");
+ const scenario=data.scenarios.find(s=>s.mode===el("pattern").value);
+ plot("prediction",scenario.points.map(p=>[p.actual,p.predicted]),[[0,"15 min"],[25,"40"],[50,"65"],[74,"89"]]);
+}
+document.querySelectorAll("select,input").forEach(e=>e.oninput=render);
+window.onresize=render;
+el("download").onclick=()=>{const cols=Object.keys(data.trials[0]).filter(k=>k!=="samples");const text=[cols.join(","),...data.trials.map(r=>cols.map(k=>r[k]).join(","))].join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/csv"}));a.download="trials.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+render();
+</script></body></html>

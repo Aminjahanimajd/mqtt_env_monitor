@@ -6,6 +6,8 @@ A Docker Compose demo that shows MQTT temperature readings alongside simulated Q
 
 ## Start the demo
 
+The [priority scheduling study](docs/resilience.md) compares direct delivery, durable FIFO and alarm-first scheduling with two Raspberry Pis and simulated key budgets.
+
 The [optional Pi A CPU monitor](docs/live-cpu.md) displays real temperature every five seconds and pauses during controlled experiments.
 
 See the [physical Raspberry Pi results](docs/physical-results.md) for 15 measured trials using synthetic telemetry and simulated QKD status.

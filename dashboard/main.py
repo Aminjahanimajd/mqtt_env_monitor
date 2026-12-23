@@ -181,6 +181,7 @@ async def overview(request: Request, response: Response):
     if getattr(request.app.state, "cpu_live", False):
         sensor["source"] = "pi-a-cpu"
         sensor["gate"] = await live_gate(request)
+        sensor["has_results"] = (STATIC / "resilience.html").is_file()
     return {
         "sensor": sensor,
         "qkd": qkd.snapshot(),

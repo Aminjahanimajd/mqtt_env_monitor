@@ -3,10 +3,8 @@ import argparse
 import csv
 import hashlib
 import json
-import os
 from pathlib import Path
 from queue import Empty, Queue
-import resource
 import shutil
 import signal
 import sqlite3
@@ -25,11 +23,18 @@ END = 24
 LIMIT = 256
 
 
-def trace(n):
-    """Illustrative pump bearing trace. Thresholds belong only to this fixture."""
+def pump(n):
     hot = 38 <= n <= 49 or 62 <= n <= 66
     return dict(n=n, vibration=round((8 if hot else 2) + (n % 5) / 10, 1),
-                celsius=(79 if hot else 54) + n % 3, alarm=hot and n not in (38, 62))
+                celsius=(79 if hot else 54) + n % 3)
+
+
+def trace(n):
+    """Illustrative pump bearing trace. Thresholds belong only to this fixture."""
+    data = pump(n)
+    data["alarm"] = n > 0 and all(r["vibration"] >= 8 and r["celsius"] >= 79
+                                   for r in (pump(n-1), data))
+    return data
 
 
 def digest(data):
@@ -102,6 +107,7 @@ def receipt(db, packet):
 
 def resources(root, stop):
     """Separate process RSS from host-wide counters. No device addresses."""
+    import resource
     def read(path):
         try:
             return Path(path).read_text().strip()
@@ -160,7 +166,7 @@ def receive(root, stop):
     db = sqlite3.connect(root/"receiver.db", check_same_thread=False)
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA synchronous=FULL")
-    db.execute("""CREATE TABLE receipts(run TEXT,n INTEGER,digest TEXT,epoch REAL,body TEXT,
+    db.execute("""CREATE TABLE IF NOT EXISTS receipts(run TEXT,n INTEGER,digest TEXT,epoch REAL,body TEXT,
                copies INTEGER,PRIMARY KEY(run,n))""")
     def store(c, userdata, msg):
         if len(msg.payload) > 1024:
