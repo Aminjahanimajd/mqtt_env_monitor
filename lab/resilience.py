@@ -87,7 +87,7 @@ def enqueue(db, data):
 
 
 def head(db, policy):
-    order = "alarm DESC,n" if policy == "adaptive" else "n"
+    order = "alarm DESC,n" if policy in ("adaptive", "priority") else "n"
     return db.execute("SELECT n,alarm,body,tries FROM pending ORDER BY "+order+" LIMIT 1").fetchone()
 
 
@@ -160,7 +160,7 @@ def close(client):
         client.loop_stop()
 
 
-def receive(root, stop):
+def receive(root, stop, topic=TOPIC):
     ready = Event()
     # The MQTT loop is the only writer. Acknowledge only after SQLite commit.
     db = sqlite3.connect(root/"receiver.db", check_same_thread=False)
@@ -176,8 +176,8 @@ def receive(root, stop):
             ack = receipt(db, packet)
         except (TypeError, ValueError, KeyError, AttributeError):
             return
-        c.publish(TOPIC+"ack/"+ack["run"], json.dumps(ack), qos=1)
-    client = connect(TOPIC+"data", store, ready)
+        c.publish(topic+"ack/"+ack["run"], json.dumps(ack), qos=1)
+    client = connect(topic+"data", store, ready)
     try:
         if not ready.wait(10):
             raise RuntimeError("Broker unavailable")
@@ -188,7 +188,7 @@ def receive(root, stop):
         db.close()
 
 
-def trial(root, policy, profile, repeat):
+def trial(root, policy, profile, repeat, topic=TOPIC):
     rid = str(uuid4())
     print(rid, policy, profile, repeat, flush=True)
     ready = Event()
@@ -201,7 +201,7 @@ def trial(root, policy, profile, repeat):
         except (ValueError, KeyError, TypeError):
             return
     def open_link():
-        return connect(TOPIC+"ack/"+rid, handle, ready)
+        return connect(topic+"ack/"+rid, handle, ready)
     db = database(root/(rid+".db"))
     outbox(db)
     budget = Budget(profile)
@@ -214,7 +214,7 @@ def trial(root, policy, profile, repeat):
             def record(event, **args):
                 print(json.dumps(dict(event=event,t=monotonic()-start,**args)),file=log)
             record("start",run=rid,policy=policy,profile=profile,repeat=repeat,epoch=time(),
-                   trace=digest([trace(i) for i in range(N)]),capacity=budget.cap)
+                   topic=topic, trace=digest([trace(i) for i in range(N)]),capacity=budget.cap)
             tick = 0
             down = restored = False
             inflight = None
@@ -269,7 +269,7 @@ def trial(root, policy, profile, repeat):
                             db.execute("UPDATE pending SET tries=tries+1 WHERE n=?",(seq,))
                         inflight = (seq,now)
                     packet = json.dumps(dict(run=rid,sample=json.loads(body)))
-                    info = client.publish(TOPIC+"data",packet,qos=1)
+                    info = client.publish(topic+"data",packet,qos=1)
                     budget.used += 1
                     budget.left -= 1
                     record("dispatch",n=seq,attempt=tries+1,rc=int(info.rc),left=budget.left)
