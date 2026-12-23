@@ -99,10 +99,12 @@ def measure(root,pid):
         if (row["state"]!="completed" or len(probes)!=12 or row["summary"]["mqtt_received"] or
                 any(r["http_status"]!=200 or
                     (r.get("recorder_cpu_usec") is not None)!=enabled or
-                    (r.get("recorder_memory_bytes") is not None)!=enabled for r in probes)):
+                    ("recorder_memory_bytes" in r)!=enabled for r in probes)):
+            (root/"invalid.json").write_text(json.dumps(row))
             raise RuntimeError("Unmatched input or incomplete capture")
         (root/(rid+".json")).write_text(json.dumps(row))
         item=dict(block=i//2+1,enabled=enabled,observed_probes=len(probes),
+                  memory_counter_samples=sum(r.get("recorder_memory_bytes") is not None for r in probes),
                   cpu_pct=round(100*(cpu1-cpu0)/seconds,4),peak_rss_mib=round(peak,3),
                   bytes=len(json.dumps(probes,separators=(",",":")).encode()))
         rows.append(item)

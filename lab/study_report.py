@@ -130,24 +130,29 @@ def build(root):
           <meter value="{alarms}" max="{total('alarms')}"></meter>
           <p>Routine on time <b>{total('routine_timely')} / {65*len(group)}</b></p>
           <p>Stored <b>{total('received')} / {N*len(group)}</b></p>
-          <p>Still queued <b>{total('pending')}</b> · extra copies <b>{total('duplicates')}</b></p>
+          <p>Still queued <b>{total('pending')}</b> &middot; extra copies <b>{total('duplicates')}</b></p>
           <p>Outage batch fully acknowledged in {sum(r['outage_batch_ack_ms'] is not None for r in group)} of {len(group)} trials</p></article>""")
     data = ""
     for contrast in dict.fromkeys(p["contrast"] for p in pairs):
         for k in MEASURES[:4]:
             vals = [p[k] for p in pairs if p["contrast"]==contrast]
             data += f"<tr><td>{contrast}</td><td>{k.replace('_',' ')}</td><td>{median(vals):+g}</td><td>{min(vals):+g} to {max(vals):+g}</td></tr>"
+    effects = []
+    for contrast in dict.fromkeys(p["contrast"] for p in pairs):
+        changes = [p["alarm_timely"] for p in pairs if p["contrast"] == contrast]
+        effects.append(f"<p><b>{contrast.capitalize()}</b> &middot; {sum(x>0 for x in changes)} improvements, "
+                       f"{changes.count(0)} ties and {sum(x<0 for x in changes)} declines in timely alarms.</p>")
     resources = ""
     for p,group in groups.items():
         for side in ("sender","receiver"):
             values = lambda k:[r[side+"_"+k] for r in group]
-            resources += (f"<tr><td>{p} · {side}</td><td>{median(values('cpu_pct')):.2f}%</td>"
+            resources += (f"<tr><td>{p} &middot; {side}</td><td>{median(values('cpu_pct')):.2f}%</td>"
                           f"<td>{max(values('peak_rss_mib')):.2f} MiB</td>"
                           f"<td>{max(values('peak_temp_c')):.1f} °C</td>"
                           f"<td>{sum(values('throttle_samples'))}</td></tr>")
     template = Path(__file__).with_name("study.html").read_text(encoding="utf-8")
     (root/"study.html").write_text(template.replace("<!--CARDS-->","".join(sections))
-        .replace("<!--DATA-->",data).replace("<!--RESOURCES-->",resources),encoding="utf-8")
+        .replace("<!--EFFECTS-->","".join(effects)).replace("<!--DATA-->",data).replace("<!--RESOURCES-->",resources),encoding="utf-8")
     for policy,group in groups.items():
         print(policy, {k:sum(r[k] for r in group) for k in MEASURES[:5]})
 

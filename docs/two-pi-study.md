@@ -66,7 +66,7 @@ Open Demo controls → Quantum Network Explorer to load [QNE-ADK results/process
 
 ## Optional deployment and 24-hour observations
 
-Copy the dashboard source files mounted by lab/compose.live.yml and lab/compose.study.yml to the Pi B kit, preserving relative paths. Copy verified study.html into dashboard/static. Create the empty directory dashboard/static/observations for aggregate JSON only. Append -f lab/compose.study.yml after the existing live and results overlays. This sets restart unless-stopped on the four services. Apply while idle, preserving volumes, without building or pulling images. Check /health and /api/overview before starting.
+Copy the dashboard source files mounted by lab/compose.live.yml and lab/compose.study.yml to the Pi B kit, preserving relative paths. Copy verified study.html into dashboard/static. Create the empty directory dashboard/static/observations for aggregate JSON only. Pass MQTT_PORT=28883 and DASHBOARD_PORT=28000 to Compose explicitly, including after any privilege boundary. Append -f lab/compose.study.yml after the existing live and results overlays. This sets restart unless-stopped on the four services. Apply while idle, preserving volumes, without building or pulling images. Check /health and /api/overview before starting.
 
 Run lab.soak separately on both boards from the project directory. It needs standard Python on Linux and the live CPU overlay. B queries its local dashboard. A uses its existing SSH tunnel to query the same dashboard. Each board independently observes its own temperature and firmware state. Only B publishes its aggregate summary.
 

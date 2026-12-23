@@ -1,0 +1,25 @@
+block,contrast,alarm_timely,routine_timely,received,pending,duplicates,sender_cpu_pct,receiver_cpu_pct,sender_peak_rss_mib,receiver_peak_rss_mib,sender_peak_temp_c,receiver_peak_temp_c
+1,priority minus fifo,4,0,-21,21,6,-0.079,-0.24,0.05,0.07,0.49,1.46
+2,priority minus fifo,15,0,-1,1,0,0.471,0.068,-0.01,-0.01,-0.49,-0.49
+3,priority minus fifo,15,0,-1,1,0,0.455,0.005,-0.06,-0.03,-0.97,0.0
+4,priority minus fifo,15,0,2,-2,0,0.463,0.021,0.0,-0.01,0.0,0.0
+5,priority minus fifo,15,0,2,-2,0,0.603,0.001,0.01,0.06,0.97,0.48
+6,priority minus fifo,15,0,-11,11,3,-0.115,-0.219,0.01,0.03,0.0,0.49
+7,priority minus fifo,15,0,0,0,0,0.433,0.059,0.53,0.55,0.0,0.48
+8,priority minus fifo,7,0,-7,7,1,0.199,-0.074,-0.01,-0.05,-0.49,-0.97
+9,priority minus fifo,15,0,0,0,0,0.438,0.148,0.01,0.05,-0.48,0.0
+10,priority minus fifo,15,0,0,0,0,0.405,-0.031,0.0,-0.05,0.0,-0.49
+11,priority minus fifo,4,0,-46,47,12,-0.721,-0.376,0.0,-0.04,0.0,-1.46
+12,priority minus fifo,15,0,-1,1,0,0.407,-0.093,0.01,0.03,0.48,0.48
+1,adaptive minus priority,11,0,19,-19,-6,0.321,0.122,-0.14,-0.14,-0.49,-1.46
+2,adaptive minus priority,0,0,-1,1,0,0.004,-0.092,-0.02,-0.04,0.0,-1.46
+3,adaptive minus priority,0,-6,-8,8,2,-0.293,-0.082,0.03,0.01,0.97,-0.49
+4,adaptive minus priority,0,0,-9,10,2,-0.279,-0.015,0.0,0.03,0.0,0.98
+5,adaptive minus priority,0,0,-2,2,0,-0.114,-0.098,0.0,-0.03,-0.49,0.0
+6,adaptive minus priority,0,0,9,-9,-3,0.084,0.176,0.01,0.02,0.97,0.0
+7,adaptive minus priority,0,0,-3,3,0,-0.015,-0.069,0.0,0.02,0.0,0.49
+8,adaptive minus priority,8,0,5,-5,-1,0.214,-0.006,0.0,0.02,0.49,0.0
+9,adaptive minus priority,0,0,-3,3,0,-0.06,-0.114,-0.01,-0.02,0.0,-0.48
+10,adaptive minus priority,0,0,-2,2,0,-0.065,-0.005,0.0,-0.03,0.0,0.0
+11,adaptive minus priority,11,0,43,-44,-12,1.103,0.344,0.01,0.06,0.0,0.98
+12,adaptive minus priority,0,0,-1,1,0,-0.005,0.068,-0.01,-0.06,-0.48,-0.48

@@ -4,7 +4,9 @@ What happens to urgent alarms when an edge device reconnects with a backlog? Thi
 
 [Three-arm follow-up and operator guide](docs/two-pi-study.md) · [Initial two-board measurements](docs/physical-results.md) · [Original scheduling study](docs/resilience.md)
 
-The follow-up separates queue priority from the two-credit reserve. It also includes a disposable recorder restart test, paired monitoring-cost measurements, local Quantum Network Explorer imports and a bounded 24-hour stability observer.
+In the [36-trial follow-up](docs/ablation-results.md), FIFO confirmed 0/180 alarms within two seconds, priority alone confirmed 150/180, and adding a two-credit reserve confirmed 180/180. Priority improved all 12 blocks. Adding the reserve improved three blocks and tied in nine. FIFO stored the most total readings. Recount all 2,880 scheduled samples with `python lab/study_extract.py evidence/ablation`.
+
+The [study kit](docs/two-pi-study.md) separates queue priority from the two-credit reserve. It also includes a disposable recorder restart test, paired monitoring-cost measurements, local Quantum Network Explorer imports and a bounded 24-hour stability observer.
 
 **Original scheduling experiment.** With a limited simulated key budget, alarm-first scheduling confirmed 45 of 45 alarms within two seconds. First-in-first-out scheduling confirmed zero within that deadline but stored five more samples by the cutoff. The same 80-sample synthetic pump trace ran three times per policy and budget on two Raspberry Pi 4 boards.
 
