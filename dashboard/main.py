@@ -178,6 +178,7 @@ async def overview(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     qkd = request.app.state.qkd
     sensor = request.app.state.sensor.snapshot()
+    sensor["has_study"] = (STATIC / "study.html").is_file()
     if getattr(request.app.state, "cpu_live", False):
         sensor["source"] = "pi-a-cpu"
         sensor["gate"] = await live_gate(request)

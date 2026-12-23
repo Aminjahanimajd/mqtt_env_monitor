@@ -93,3 +93,27 @@ test("the chart breaks its line on stale intervals, missing sequence numbers and
   assert.match(await page.locator("canvas").getAttribute("aria-label"), /6 readings and 3 gaps/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
+test("QNE import is local, bounded and exports only aggregates", async t => {
+  const page = await monitorPage(t, () => ({json:overview([reading(1,1,"board")])}));
+  await page.goto(origin);
+  await page.locator("details summary").click();
+  const upload = value => page.locator("#qne-file").setInputFiles({
+    name:"processed.json", mimeType:"application/json", buffer:Buffer.from(JSON.stringify(value))
+  });
+  const result = {round_number:1, round_set:"local", round_result:[
+    {app_receiver:{fidelity:0.75},app_sender:{private_field:"DO_NOT_EXPORT"}},
+    {app_receiver:{fidelity:1}}
+  ]};
+  await upload(result);
+  await page.getByText(/Mean receiver fidelity 0.8750/).waitFor();
+  assert.equal(await page.locator("#key-count").textContent(),"42");
+  const download = page.waitForEvent("download");
+  await page.locator("#qne-save").click();
+  const body = require("node:fs").readFileSync(await (await download).path(),"utf8");
+  assert.doesNotMatch(body,/DO_NOT_EXPORT|private_field/);
+  assert.equal(JSON.parse(body).role_outputs,3);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await upload({...result,round_result:[{app_receiver:{fidelity:1.2}}]});
+  await page.getByText(/Choose a QNE/).waitFor();
+  assert.equal(await page.locator("#qne-save").isHidden(),true);
+});

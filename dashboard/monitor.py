@@ -159,7 +159,9 @@ class QkdMonitor:
             if self.last_success_at is not None and self._outage_since is None:
                 self._outage_since = tick
         else:
-            next_state = "low_keys" if status.stored_key_count < LOW_KEYS_THRESHOLD else "healthy"
+            next_state = "healthy"
+            if status.stored_key_count < LOW_KEYS_THRESHOLD:
+                next_state = "low_keys" if status.stored_key_count else "empty"
             if self._outage_since is not None:
                 recovery_seconds = round(tick - self._outage_since, 3)
                 self.last_recovery_seconds = recovery_seconds

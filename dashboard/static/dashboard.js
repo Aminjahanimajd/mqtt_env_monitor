@@ -13,6 +13,7 @@ const qkdStates = {
   checking: ["Checking", "neutral"],
   healthy: ["Healthy", "ok"],
   low_keys: ["Low keys", "warn"],
+  empty: ["Empty reserve", "warn"],
   unavailable: ["Unavailable", "error"],
 };
 
@@ -110,6 +111,7 @@ function drawChart() {
 new ResizeObserver(drawChart).observe(chart.parentElement);
 
 function renderSensor(sensor) {
+  element("study-link").hidden = !sensor.has_study;
   element("results-link").hidden = !sensor.has_results;
   const cpu = sensor.source === "pi-a-cpu";
   setText("demo-label", cpu ? "Pi A live sensor · QKD simulated" : "Local simulation");

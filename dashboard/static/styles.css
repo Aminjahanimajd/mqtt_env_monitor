@@ -25,7 +25,7 @@ p, h1, h2, dl, dd { margin: 0; }
   display: flex;
   align-items: center;
 }
-.topbar-inner { min-height: 4rem; justify-content: space-between; gap: 1rem; }
+.topbar-inner { flex-wrap: wrap; padding-block: .7rem; min-height: 4rem; justify-content: space-between; gap: 1rem; }
 .brand { gap: .65rem; font-weight: 650; letter-spacing: .01em; }
 .brand-mark {
   width: 1rem;
@@ -35,7 +35,7 @@ p, h1, h2, dl, dd { margin: 0; }
   transform: rotate(45deg) scale(.82);
   box-shadow: 0 0 16px #65e1be45;
 }
-.topbar-actions { gap: 1.25rem; font-size: .9rem; }
+.topbar-actions { flex-wrap: wrap; gap: .6rem 1.25rem; font-size: .9rem; }
 .topbar-actions a { color: var(--muted); text-underline-offset: .22em; }
 .connection { color: var(--muted); }
 .connection[data-state="online"] { color: var(--mint); }

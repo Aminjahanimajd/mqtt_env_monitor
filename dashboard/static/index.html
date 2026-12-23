@@ -7,7 +7,8 @@
   <title>Edge &amp; QKD monitor</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/styles.css">
-  <script type="module" src="/static/dashboard.js?v=cpu2"></script>
+  <script type="module" src="/static/dashboard.js?v=study8"></script>
+  <script type="module" src="/static/qne.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -16,6 +17,7 @@
       <div class="topbar-actions">
         <span class="connection" id="connection" role="status">Connecting</span>
         <a href="/workbench">Experiment workbench</a>
+        <a id="study-link" href="/static/study.html" hidden>Alarm study</a>
         <a id="results-link" href="/static/resilience.html" hidden>Trial results</a>
         <a href="/docs">API docs</a>
       </div>
@@ -93,9 +95,17 @@
         <div class="control-buttons" aria-label="Select a simulated QKD state">
           <button type="button" data-mode="healthy" disabled>Healthy</button>
           <button type="button" data-mode="low_keys" disabled>Low keys</button>
+          <button type="button" data-mode="empty" disabled>Empty reserve</button>
           <button type="button" data-mode="outage" disabled>Simulate outage</button>
         </div>
         <p class="feedback" id="demo-feedback" role="status"></p>
+        <details style="margin-top:1rem">
+          <summary style="cursor:pointer">Quantum Network Explorer · import results</summary>
+          <p class="timestamp">Select results/processed.json from QNE-ADK. Read locally, up to 4 MiB. Simulation summaries stay separate from the key reserve and Pi measurements.</p>
+          <input style="max-width:100%;margin:1rem 0" type="file" id="qne-file" aria-label="QNE simulation file" accept="application/json,.json">
+          <p role="status" id="qne-result"></p>
+          <button type="button" id="qne-save" hidden>Export summary</button>
+        </details>
       </section>
 
       <section class="panel events" aria-labelledby="events-heading">
