@@ -24,6 +24,28 @@ else:
     raise SystemExit("API unavailable. Use sh lab/receiver.sh status")
 PY
 }
+verify_image() {
+    # Docker's classic store can return the config ID where the build host
+    # returned a manifest ID. Derive the former from the checked archive.
+    [ "$2" = "$3" ] && return 0
+    python3 - "$1" "$3" <<'PY'
+import hashlib
+import json
+import sys
+import tarfile
+
+tag, observed = sys.argv[1:]
+with tarfile.open("images.tar") as archive:
+    manifest = json.load(archive.extractfile("manifest.json"))
+    entry, = [item for item in manifest if tag in (item.get("RepoTags") or [])]
+    data = archive.extractfile(entry["Config"]).read()
+    cfg = json.loads(data)
+    if (cfg.get("architecture"), cfg.get("os")) != ("arm64", "linux"):
+        raise SystemExit("Incorrect platform for " + tag)
+    if observed != "sha256:" + hashlib.sha256(data).hexdigest():
+        raise SystemExit("Image ID mismatch for " + tag)
+PY
+}
 case "${1:-}" in
     start)
         case "$(uname -m)" in aarch64|arm64) ;; *) echo "ARM64 Linux required"; exit 1 ;; esac
@@ -36,13 +58,14 @@ case "${1:-}" in
         fi
         while read -r tag expected; do
             current=$(docker image inspect "$tag" --format '{{.Id}}' 2>/dev/null || true)
-            if [ -n "$current" ] && [ "$current" != "$expected" ]; then
-                echo "Conflicting image tag $tag"; exit 1
+            if [ -n "$current" ]; then
+                verify_image "$tag" "$expected" "$current"
             fi
         done < images.txt
         docker load -i images.tar
         while read -r tag expected; do
-            test "$(docker image inspect "$tag" --format '{{.Id}}')" = "$expected"
+            current=$(docker image inspect "$tag" --format '{{.Id}}')
+            verify_image "$tag" "$expected" "$current"
         done < images.txt
         stack up -d --no-build --pull never
         check ;;
