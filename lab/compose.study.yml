@@ -1,0 +1,22 @@
+# Add after compose.live.yml on the Pi B kit. Use only with a verified study.html.
+services:
+  mqtt:
+    restart: unless-stopped
+  recorder:
+    restart: unless-stopped
+  qkd-mock:
+    restart: unless-stopped
+    volumes:
+      - ./dashboard/qkd_mock.py:/app/dashboard/qkd_mock.py:ro
+  dashboard:
+    restart: unless-stopped
+    volumes:
+      - ./dashboard/qkd_mock.py:/app/dashboard/qkd_mock.py:ro
+      - ./dashboard/static/styles.css:/app/dashboard/static/styles.css:ro
+      - ./dashboard/static/qne.js:/app/dashboard/static/qne.js:ro
+      - type: bind
+        source: ./dashboard/static/study.html
+        target: /app/dashboard/static/study.html
+        read_only: true
+        bind:
+          create_host_path: false
