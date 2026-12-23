@@ -1,0 +1,10 @@
+# Add to the Pi B stack. Paths are relative to the primary compose file.
+services:
+  dashboard:
+    environment:
+      PI_CPU_LIVE: "1"
+    volumes:
+      - ./dashboard/main.py:/app/dashboard/main.py:ro
+      - ./dashboard/monitor.py:/app/dashboard/monitor.py:ro
+      - ./dashboard/static/index.html:/app/dashboard/static/index.html:ro
+      - ./dashboard/static/dashboard.js:/app/dashboard/static/dashboard.js:ro

@@ -35,7 +35,8 @@ class Reading:
 
 
 class SensorMonitor:
-    def __init__(self):
+    def __init__(self, topic=SENSOR_TOPIC):
+        self.topic = topic
         self._lock = Lock()
         self._readings = deque(maxlen=HISTORY_LIMIT)
         self._total = 0
@@ -56,7 +57,7 @@ class SensorMonitor:
             self._on_connect_fail(client, userdata)
             return
 
-        client.subscribe(SENSOR_TOPIC)
+        client.subscribe(self.topic)
         with self._lock:
             self._broker_state = "connected"
 

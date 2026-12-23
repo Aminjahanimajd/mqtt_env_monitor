@@ -1,0 +1,13 @@
+[Unit]
+Description=SSH forwards for Pi A to Pi B
+
+[Service]
+WorkingDirectory=%h/phoqus
+EnvironmentFile=%h/phoqus/receiver.env
+ExecStart=/usr/bin/ssh -NT -i tunnel -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=hosts -o ExitOnForwardFailure=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o ConnectTimeout=8 -L 127.0.0.1:28883:127.0.0.1:28883 -L 127.0.0.1:28000:127.0.0.1:28000 ${RECEIVER}
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

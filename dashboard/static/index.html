@@ -7,7 +7,7 @@
   <title>Edge &amp; QKD monitor</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/styles.css">
-  <script type="module" src="/static/dashboard.js"></script>
+  <script type="module" src="/static/dashboard.js?v=cpu1"></script>
 </head>
 <body>
   <header class="topbar">
@@ -27,7 +27,7 @@
         <h1>Edge &amp; QKD monitor</h1>
         <p>Explore how IoT telemetry and a QKD service behave during an outage.</p>
       </div>
-      <span class="demo-label">Local simulation</span>
+      <span class="demo-label" id="demo-label">Local simulation</span>
     </div>
 
     <div class="dashboard-grid">
@@ -35,7 +35,7 @@
         <div class="panel-heading">
           <div>
             <h2 id="telemetry-heading">IoT telemetry</h2>
-            <p class="technical">MQTT / sensor/temperature</p>
+            <p class="technical" id="sensor-topic">MQTT / sensor/temperature</p>
           </div>
           <span class="badge" id="sensor-badge">Waiting</span>
         </div>
@@ -114,7 +114,7 @@
       </section>
     </div>
 
-    <footer class="page-footer">Temperature readings and QKD status are simulated. Times are displayed in your local timezone.</footer>
+    <footer class="page-footer" id="source-note">Temperature readings and QKD status are simulated. Times are displayed in your local timezone.</footer>
   </main>
 </body>
 </html>

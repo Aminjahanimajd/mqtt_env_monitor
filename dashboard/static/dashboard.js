@@ -52,8 +52,9 @@ function drawChart() {
   const bottom = height - 23;
   const temps = readings.map((row) => row.temperature_c);
   const times = readings.map((row) => new Date(row.received_at).getTime());
-  const min = Math.min(16, Math.floor(Math.min(...temps) - 1));
-  const max = Math.max(32, Math.ceil(Math.max(...temps) + 1));
+  const cpu = readings[0].stream_id?.startsWith("cpu-");
+  const min = cpu ? Math.floor(Math.min(...temps) - 2) : Math.min(16, Math.floor(Math.min(...temps) - 1));
+  const max = cpu ? Math.ceil(Math.max(...temps) + 2) : Math.max(32, Math.ceil(Math.max(...temps) + 1));
   const timeSpan = times.at(-1) - times[0];
   const x = (index) => timeSpan ? left + (times[index] - times[0]) * (right - left) / timeSpan : left;
   const y = (temperature) => bottom - (temperature - min) * (bottom - top) / (max - min);
@@ -109,11 +110,24 @@ function drawChart() {
 new ResizeObserver(drawChart).observe(chart.parentElement);
 
 function renderSensor(sensor) {
+  const cpu = sensor.source === "pi-a-cpu";
+  setText("demo-label", cpu ? "Pi A live sensor · QKD simulated" : "Local simulation");
+  setText("telemetry-heading", cpu ? "Pi A · CPU temperature" : "IoT telemetry");
+  setText("sensor-topic", cpu ? "MQTT / live/pi-a/cpu · every 5 s" : "MQTT / sensor/temperature");
+  setText("source-note", cpu
+    ? "CPU temperature comes from Pi A. QKD status is simulated. Times are local."
+    : "Temperature readings and QKD status are simulated. Times are displayed in your local timezone.");
   setBadge("sensor-badge", sensorStates[sensor.state]);
   setText("broker-state", "MQTT " + sensor.broker_state);
   const latest = sensor.latest;
   setText("temperature", latest ? latest.temperature_c.toFixed(1) : "—");
   setText("sensor-time", latest ? "Received at " + timeLabel(latest.received_at) : "Waiting for the first reading.");
+  if (cpu && sensor.gate !== "idle") {
+    const active = sensor.gate === "paused";
+    setBadge("sensor-badge", active ? ["Paused", "neutral"] : ["Unknown", "warn"]);
+    setText("sensor-time", (active ? "Experiment running" : "Recorder status unavailable") +
+      (latest ? " · Last received " + timeLabel(latest.received_at) : ""));
+  }
   const count = Math.min(sensor.history.length, 24);
   setText("sample-count", count + (count === 1 ? " reading shown" : " readings shown"));
   chartReadings = sensor.history;

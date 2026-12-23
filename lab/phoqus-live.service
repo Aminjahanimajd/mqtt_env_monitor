@@ -1,0 +1,14 @@
+[Unit]
+Description=Publish Pi CPU telemetry when experiments are idle
+After=phoqus-tunnel.service
+Wants=phoqus-tunnel.service
+
+[Service]
+WorkingDirectory=%h/phoqus/pi-a
+ExecStart=%h/phoqus/pi-a/.venv/bin/python -m lab.live_cpu
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

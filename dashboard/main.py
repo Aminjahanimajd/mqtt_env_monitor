@@ -48,7 +48,8 @@ async def poll_qkd(client: httpx.AsyncClient, qkd: QkdMonitor):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    sensor = SensorMonitor()
+    app.state.cpu_live = os.getenv("PI_CPU_LIVE") == "1"
+    sensor = SensorMonitor("live/pi-a/cpu") if app.state.cpu_live else SensorMonitor()
     qkd = QkdMonitor()
     mqtt_client = sensor.connect(os.getenv("MQTT_HOST", "localhost"), int(os.getenv("MQTT_PORT", "1883")))
     try:
@@ -148,12 +149,40 @@ async def health():
     return {"status": "ok"}
 
 
+async def live_gate(request):
+    try:
+        response = await request.app.state.recorder_http.get("/runs", timeout=1.0)
+        response.raise_for_status()
+        runs = response.json()
+        if not isinstance(runs, list):
+            return "unknown"
+        if any(row["state"] == "running" for row in runs):
+            return "paused"
+        if all(row["state"] in {"completed", "cancelled", "interrupted", "failed", "canceled"} for row in runs):
+            return "idle"
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        pass
+    return "unknown"
+
+
+@app.get("/api/live-state")
+async def live_state(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    if not getattr(request.app.state, "cpu_live", False):
+        return {"mode": "disabled"}
+    return {"mode": await live_gate(request)}
+
+
 @app.get("/api/overview")
 async def overview(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     qkd = request.app.state.qkd
+    sensor = request.app.state.sensor.snapshot()
+    if getattr(request.app.state, "cpu_live", False):
+        sensor["source"] = "pi-a-cpu"
+        sensor["gate"] = await live_gate(request)
     return {
-        "sensor": request.app.state.sensor.snapshot(),
+        "sensor": sensor,
         "qkd": qkd.snapshot(),
         "events": [asdict(event) for event in qkd.events],
     }
