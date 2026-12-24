@@ -10,7 +10,7 @@ import signal
 import sqlite3
 import subprocess
 from threading import Event, Thread
-from time import monotonic, process_time, sleep, time
+from time import monotonic, process_time, sleep, time, time_ns
 from uuid import uuid4, UUID
 
 import paho.mqtt.client as mqtt
@@ -169,11 +169,14 @@ def receive(root, stop, topic=TOPIC, started=None):
     db.execute("""CREATE TABLE IF NOT EXISTS receipts(run TEXT,n INTEGER,digest TEXT,epoch REAL,body TEXT,
                copies INTEGER,PRIMARY KEY(run,n))""")
     def store(c, userdata, msg):
+        arrived = time_ns()
         if len(msg.payload) > 1024:
             return
         try:
             packet = json.loads(msg.payload)
             ack = receipt(db, packet)
+            if type(packet.get("sent_ns")) is int:
+                ack["clock"] = [packet["sent_ns"],arrived,time_ns()]
         except (TypeError, ValueError, KeyError, AttributeError):
             return
         c.publish(topic+"ack/"+ack["run"], json.dumps(ack), qos=1)
@@ -190,7 +193,7 @@ def receive(root, stop, topic=TOPIC, started=None):
         db.close()
 
 
-def trial(root, policy, profile, repeat, topic=TOPIC, selector=None):
+def trial(root, policy, profile, repeat, topic=TOPIC, selector=None, timing=False):
     streak = 0
     jobs = [(round(i*PERIOD*1000),trace(i)["alarm"]) for i in range(N)]
     rid = str(uuid4())
@@ -198,10 +201,11 @@ def trial(root, policy, profile, repeat, topic=TOPIC, selector=None):
     ready = Event()
     acks = Queue(maxsize=256)
     def handle(client, userdata, msg):
+        received = time_ns()
         try:
             ack = json.loads(msg.payload)
             if ack["run"] == rid and type(ack["n"]) is int and 0 <= ack["n"] < N and not acks.full():
-                acks.put_nowait((ack["n"],ack["digest"],monotonic()))
+                acks.put_nowait((ack["n"],ack["digest"],monotonic(),ack.get("clock"),received))
         except (ValueError, KeyError, TypeError):
             return
     def open_link():
@@ -241,7 +245,7 @@ def trial(root, policy, profile, repeat, topic=TOPIC, selector=None):
                     previous = status
                 while True:
                     try:
-                        seq, checksum, at = acks.get_nowait()
+                        seq, checksum, at, stamps, received = acks.get_nowait()
                     except Empty:
                         break
                     if checksum != digest(trace(seq)):
@@ -250,7 +254,13 @@ def trial(root, policy, profile, repeat, topic=TOPIC, selector=None):
                         db.execute("DELETE FROM pending WHERE n=? AND tries>0",(seq,))
                     if inflight and seq == inflight[0]:
                         inflight = None
-                    record("ack",n=seq,at=at-start)
+                    details = {}
+                    if timing:
+                        from lab.soak import clock_bounds
+                        details["clock_ns"] = None
+                        if isinstance(stamps,list) and len(stamps)==3 and type(stamps[0]) is int:
+                            details["clock_ns"] = clock_bounds(stamps[0],stamps[1:],received)
+                    record("ack",n=seq,at=at-start,**details)
                 if inflight and now-inflight[1] > .8:
                     record("timeout",n=inflight[0])
                     inflight = None
@@ -279,7 +289,10 @@ def trial(root, policy, profile, repeat, topic=TOPIC, selector=None):
                         with db:
                             db.execute("UPDATE pending SET tries=tries+1 WHERE n=?",(seq,))
                         inflight = (seq,now)
-                    packet = json.dumps(dict(run=rid,sample=json.loads(body)))
+                    payload = dict(run=rid,sample=json.loads(body))
+                    if timing:
+                        payload["sent_ns"] = time_ns()
+                    packet = json.dumps(payload)
                     info = client.publish(topic+"data",packet,qos=1)
                     budget.used += 1
                     budget.left -= 1

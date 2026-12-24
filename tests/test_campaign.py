@@ -47,3 +47,26 @@ class CampaignTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"manifest"):
                 reproduce.verify(root)
 
+
+    def test_six_arm_order(self):
+        from lab.ablation import factorial_design
+        orders = factorial_design(648)
+        self.assertEqual(len(orders),12)
+        for order in orders:
+            self.assertCountEqual(order,c.POLICIES)
+        for column in zip(*orders):
+            self.assertCountEqual(column,2*c.POLICIES)
+
+    def test_gate_retry_only_on_transient_failure(self):
+        import httpx
+        from lab.live_cpu import checked_permission
+        for reason,expected,count in [("ReadTimeout","idle",2),("invalid_runs","unknown",1)]:
+            attempts = []
+            def handler(req):
+                attempts.append(req)
+                if len(attempts)==1:
+                    return httpx.Response(200,json=dict(mode="unknown",reason=reason))
+                return httpx.Response(200,json=dict(mode="idle"))
+            with httpx.Client(base_url="http://test",transport=httpx.MockTransport(handler)) as api:
+                self.assertEqual(checked_permission(api,{}),expected)
+            self.assertEqual(len(attempts),count)

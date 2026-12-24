@@ -37,6 +37,15 @@ def permission(api, diagnostics=None):
     return "unknown"
 
 
+def checked_permission(api, report):
+    mode = permission(api,report)
+    if mode=="unknown" and report.get("reason") in {
+            "RemoteProtocolError","ReadError","ConnectError","ReadTimeout","ConnectTimeout"}:
+        report["first_failure"] = report.pop("reason")
+        mode = permission(api,report)
+    return mode
+
+
 def main():
     ready = Event()
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
@@ -52,11 +61,12 @@ def main():
     previous = None
     sequence = 0
     try:
-        with httpx.Client(base_url="http://127.0.0.1:28000", timeout=2, trust_env=False) as api:
+        with httpx.Client(base_url="http://127.0.0.1:28000", timeout=1.8, trust_env=False,
+                          limits=httpx.Limits(max_keepalive_connections=0)) as api:
             while True:
                 start = monotonic()
                 report = dict(start_ns=time_ns(), stream=stream)
-                mode = permission(api, report) if ready.is_set() else "offline"
+                mode = checked_permission(api, report) if ready.is_set() else "offline"
                 report["gate_ms"] = round((monotonic()-start)*1000, 2)
                 if mode == "idle":
                     sequence += 1
