@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 from threading import Event
-from time import monotonic, sleep
+from time import monotonic, sleep, time_ns
 from uuid import uuid4
 
 import httpx
@@ -18,15 +18,22 @@ def temperature(zone=Path("/sys/class/thermal/thermal_zone0")):
     return value
 
 
-def permission(api):
+def permission(api, diagnostics=None):
+    if diagnostics is None:
+        diagnostics = {}
     try:
         result = api.get("/api/live-state")
         result.raise_for_status()
-        mode = result.json()["mode"]
+        data = result.json()
+        mode = data["mode"]
+        diagnostics["gate"] = mode
+        diagnostics["reason"] = data.get("reason")
         if mode in ("idle", "paused"):
             return mode
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        pass
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as error:
+        diagnostics["reason"] = type(error).__name__
+        if isinstance(error, httpx.HTTPStatusError):
+            diagnostics["status"] = error.response.status_code
     return "unknown"
 
 
@@ -48,13 +55,17 @@ def main():
         with httpx.Client(base_url="http://127.0.0.1:28000", timeout=2, trust_env=False) as api:
             while True:
                 start = monotonic()
-                mode = permission(api) if ready.is_set() else "offline"
+                report = dict(start_ns=time_ns(), stream=stream)
+                mode = permission(api, report) if ready.is_set() else "offline"
+                report["gate_ms"] = round((monotonic()-start)*1000, 2)
                 if mode == "idle":
                     sequence += 1
                     payload = dict(temperature=temperature(), stream_id=stream, sequence=sequence)
                     info = client.publish("live/pi-a/cpu", json.dumps(payload), qos=0, retain=False)
+                    report["mqtt_rc"] = int(info.rc)
                     if info.rc != mqtt.MQTT_ERR_SUCCESS:
                         mode = "offline"
+                print(json.dumps(dict(report, mode=mode, sequence=sequence, end_ns=time_ns())), flush=True)
                 if mode != previous:
                     print(mode, "sequence", sequence, flush=True)
                     previous = mode

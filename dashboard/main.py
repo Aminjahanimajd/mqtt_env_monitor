@@ -8,7 +8,7 @@ import csv
 import logging
 import os
 from pathlib import Path
-from time import monotonic, perf_counter
+from time import monotonic, perf_counter, time_ns
 from typing import Literal
 from uuid import UUID
 
@@ -149,7 +149,10 @@ async def health():
     return {"status": "ok"}
 
 
-async def live_gate(request):
+async def live_gate(request, diagnostics=None):
+    if diagnostics is None:
+        diagnostics = {}
+    diagnostics["reason"] = "invalid_runs"
     try:
         response = await request.app.state.recorder_http.get("/runs", timeout=1.0)
         response.raise_for_status()
@@ -157,11 +160,13 @@ async def live_gate(request):
         if not isinstance(runs, list):
             return "unknown"
         if any(row["state"] == "running" for row in runs):
+            diagnostics.pop("reason", None)
             return "paused"
         if all(row["state"] in {"completed", "cancelled", "interrupted", "failed", "canceled"} for row in runs):
+            diagnostics.pop("reason", None)
             return "idle"
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        pass
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
+        diagnostics["reason"] = type(error).__name__
     return "unknown"
 
 
@@ -170,13 +175,15 @@ async def live_state(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     if not getattr(request.app.state, "cpu_live", False):
         return {"mode": "disabled"}
-    return {"mode": await live_gate(request)}
+    details = {}
+    return {"mode": await live_gate(request, details), **details}
 
 
 @app.get("/api/overview")
 async def overview(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     qkd = request.app.state.qkd
+    t2 = time_ns()
     sensor = request.app.state.sensor.snapshot()
     sensor["has_study"] = (STATIC / "study.html").is_file()
     if getattr(request.app.state, "cpu_live", False):
@@ -184,6 +191,7 @@ async def overview(request: Request, response: Response):
         sensor["gate"] = await live_gate(request)
         sensor["has_results"] = (STATIC / "resilience.html").is_file()
     return {
+        "clock_ns": [t2, time_ns()],
         "sensor": sensor,
         "qkd": qkd.snapshot(),
         "events": [asdict(event) for event in qkd.events],

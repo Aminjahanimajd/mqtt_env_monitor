@@ -9,7 +9,7 @@ import shutil
 import sqlite3
 import statistics
 import subprocess
-from time import time, monotonic, sleep
+from time import time, monotonic, sleep, time_ns
 from urllib.request import build_opener, ProxyHandler
 
 HTTP = build_opener(ProxyHandler({}))
@@ -17,16 +17,27 @@ PERIOD = 10
 URL = "http://127.0.0.1:28000/api/overview"
 
 
+def clock_bounds(t1, pair, t4):
+    if not isinstance(pair, list) or len(pair)!=2 or not all(type(t) is int for t in pair):
+        return None
+    t2,t3 = pair
+    if t3<t2 or t4<t1 or t3-t4>t2-t1:
+        return None
+    return dict(stamps=[t1,t2,t3,t4], lower=t3-t4, upper=t2-t1)
+
+
 def probe():
     start = monotonic()
+    t1 = time_ns()
     try:
         with HTTP.open(URL, timeout=3) as response:
             data = json.loads(response.read(256*1024))
+        bounds = clock_bounds(t1, data.get("clock_ns"), time_ns())
         s, q = data["sensor"], data["qkd"]
         if s.get("source") != "pi-a-cpu":
             return {"api":"wrong_source"}
         latest = s.get("latest") or {}
-        return {"api":"ok", "response_ms":round((monotonic()-start)*1000,1),
+        return {"api":"ok", "clock_ns": bounds, "response_ms":round((monotonic()-start)*1000,1),
                 "sensor":s["state"], "broker":s["broker_state"], "gate":s.get("gate"),
                 "sequence":latest.get("sequence"), "stream":latest.get("stream_id"),
                 "qkd":q["state"], "stale":q["key_data_stale"]}
