@@ -86,14 +86,20 @@ def measure(root,pid):
         rid=str(uuid4())
         cpu0,peak,identity=sample(pid)
         start=time.monotonic()
+        raw = [[start, cpu0, peak, identity]]
         api(rid,enabled)
         while time.monotonic()-start < 12.2:
             time.sleep(.25)
             cpu1,rss,current=sample(pid)
+            raw.append([time.monotonic(),cpu1,rss,current])
             if identity!=current:
                 raise RuntimeError("Process changed")
             peak=max(peak,rss)
         seconds=time.monotonic()-start
+        with (root/(rid+".samples.csv")).open("x", newline="") as stream:
+            writer=csv.writer(stream)
+            writer.writerow(["monotonic_s","cpu_s","rss_mib","start_ticks"])
+            writer.writerows(raw)
         row=api(rid)
         probes=[r for r in row["evidence"] if r["kind"]=="probe"]
         if (row["state"]!="completed" or len(probes)!=12 or row["summary"]["mqtt_received"] or

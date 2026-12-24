@@ -160,7 +160,7 @@ def close(client):
         client.loop_stop()
 
 
-def receive(root, stop, topic=TOPIC):
+def receive(root, stop, topic=TOPIC, started=None):
     ready = Event()
     # The MQTT loop is the only writer. Acknowledge only after SQLite commit.
     db = sqlite3.connect(root/"receiver.db", check_same_thread=False)
@@ -181,6 +181,8 @@ def receive(root, stop, topic=TOPIC):
     try:
         if not ready.wait(10):
             raise RuntimeError("Broker unavailable")
+        if started is not None:
+            started.set()
         print("Receiver ready",flush=True)
         stop.wait()
     finally:
@@ -188,7 +190,9 @@ def receive(root, stop, topic=TOPIC):
         db.close()
 
 
-def trial(root, policy, profile, repeat, topic=TOPIC):
+def trial(root, policy, profile, repeat, topic=TOPIC, selector=None):
+    streak = 0
+    jobs = [(round(i*PERIOD*1000),trace(i)["alarm"]) for i in range(N)]
     rid = str(uuid4())
     print(rid, policy, profile, repeat, flush=True)
     ready = Event()
@@ -261,9 +265,16 @@ def trial(root, policy, profile, repeat, topic=TOPIC):
                     elif not enqueue(db,data):
                         record("overflow",n=tick)
                     tick += 1
-                row = direct if policy == "direct" else (head(db,policy) if not inflight else None)
+                if selector is not None and not inflight:
+                    queue = {r[0]:r for r in db.execute(
+                        "SELECT n,alarm,body,tries FROM pending ORDER BY n")}
+                    selected = selector(queue,jobs,policy,budget.left,int(now*1000),streak)
+                    row = queue.get(selected)
+                else:
+                    row = direct if policy == "direct" else (head(db,policy) if not inflight else None)
                 if row and client and ready.is_set() and budget.allow(now,row[1],policy):
                     seq,urgent,body,tries = row
+                    streak = streak+1 if urgent else 0
                     if policy != "direct":
                         with db:
                             db.execute("UPDATE pending SET tries=tries+1 WHERE n=?",(seq,))

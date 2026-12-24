@@ -102,9 +102,10 @@ def network(root):
                     t4 = time.time_ns()
                     elapsed = time.monotonic_ns()-mono
                     stamp,t2,t3 = json.loads(response)
-                    assert stamp==t1 and t3-t4<=0<=t2-t1
+                    assert stamp==t1
+                    valid = t3-t4<=0<=t2-t1 and abs(t4-t1-elapsed)<1000000
                     records.append(dict(block=block,replica=arm,delay_ms=delay,rtt_ns=elapsed,
-                                        stamps_ns=[t1,t2,t3,t4],lower_ns=t3-t4,upper_ns=t2-t1))
+                                        clock_valid=valid,stamps_ns=[t1,t2,t3,t4],lower_ns=t3-t4,upper_ns=t2-t1))
         sender.sendto(b"",receiver.getsockname())
         worker.join(2)
     (root/"netem.json").write_text(json.dumps(records))

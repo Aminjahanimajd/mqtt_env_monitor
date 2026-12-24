@@ -1,6 +1,6 @@
 """Paired, synthetic stop-and-wait policy experiment. Times in milliseconds."""
 import csv
-import hashlib
+import math
 import itertools
 import json
 import random
@@ -18,6 +18,7 @@ PLAN = dict(seeds=list(range(8100, 8132)), rates=[2, 4, 6], supply=[3, 4, 6, "op
 
 def optical(seed):
     """Two-hop BB84-like basis filtering model. No secret keys or security rate."""
+    import numpy as np
     rng = random.Random(seed)
     hops = []
     for km in (15, 40):
@@ -26,9 +27,7 @@ def optical(seed):
             loss = .2 * km + 2 + rng.uniform(-1, 1)
             signal = .45 * .18 * 10 ** (-loss / 10)
             # Poisson illumination, independent dark clicks, uniform basis choice.
-            import math
             p = 1 - math.exp(-signal)
-            import numpy as np
             gen = np.random.default_rng([seed, km, second])
             photons = int(gen.binomial(200000, p))
             dark = int(gen.binomial(200000 - photons, .00001))
