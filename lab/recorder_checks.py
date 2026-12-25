@@ -95,7 +95,7 @@ def measure(root,pid):
             if identity!=current:
                 raise RuntimeError("Process changed")
             peak=max(peak,rss)
-        seconds=time.monotonic()-start
+        seconds=raw[-1][0]-start
         with (root/(rid+".samples.csv")).open("x", newline="") as stream:
             writer=csv.writer(stream)
             writer.writerow(["monotonic_s","cpu_s","rss_mib","start_ticks"])
@@ -110,6 +110,7 @@ def measure(root,pid):
             raise RuntimeError("Unmatched input or incomplete capture")
         (root/(rid+".json")).write_text(json.dumps(row))
         item=dict(block=i//2+1,enabled=enabled,observed_probes=len(probes),
+                  run=rid, snapshots=len(raw),duration_s=seconds,
                   memory_counter_samples=sum(r.get("recorder_memory_bytes") is not None for r in probes),
                   cpu_pct=round(100*(cpu1-cpu0)/seconds,4),peak_rss_mib=round(peak,3),
                   bytes=len(json.dumps(probes,separators=(",",":")).encode()))
