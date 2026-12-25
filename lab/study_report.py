@@ -1,12 +1,14 @@
 """Validate independent board archives and produce a self-contained paired report."""
 import argparse
+import hashlib
 import csv
 import json
 from contextlib import closing
 from pathlib import Path
 from statistics import median
 
-from lab.ablation import ARMS, PREFIX, SEED, design
+from lab.ablation import ARMS, PREFIX, SEED, design, factorial_design
+from lab.campaign import POLICIES as SIX
 from lab.compare import audit, readonly, require
 from lab.resilience import N, PERIOD, END
 
@@ -15,14 +17,15 @@ MEASURES = ("alarm_timely", "routine_timely", "received", "pending", "duplicates
             "receiver_peak_rss_mib", "sender_peak_temp_c", "receiver_peak_temp_c")
 
 
-def check_run(events):
+def check_run(events, factorial=False):
     """Check policy selection from the actual journal, independently of SQL ordering."""
     meta = events[0]
     policy = meta["policy"]
-    require(policy in ARMS and meta["capacity"] == 5 and meta["profile"] == "scarce",
+    require(policy in (SIX if factorial else ARMS) and meta["capacity"] == 5 and meta["profile"] == "scarce",
             "unexpected policy or budget")
     queue = {}
     seen = set()
+    streak = 0
     prior = 0
     for event in events:
         t = event["t"]
@@ -38,10 +41,20 @@ def check_run(events):
             n = event["n"]
             require(n in queue, "item not queued")
             urgent = [seq for seq in queue if queue[seq]]
-            require(n == min(urgent if urgent and policy != "fifo" else queue),
-                    "queue discipline violated")
-            if policy == "adaptive" and not queue[n] and t < 20:
-                require(event["left"] >= 2, "reserve violated")
+            # Replay eligibility from post-debit balance and journal order.
+            held = policy in ("adaptive","reserve","both") and event["left"]<2 and t<20
+            pool = urgent if held else list(queue)
+            require(pool,"reserve violated")
+            if policy == "edf":
+                expected = min(pool,key=lambda k:(k*PERIOD+(2 if queue[k] else 5),k))
+            elif policy in ("fifo","reserve"):
+                expected = min(pool)
+            else:
+                prefer_alarm = policy!="wrr" or streak<3
+                preferred = [k for k in pool if queue[k]==prefer_alarm]
+                expected = min(preferred or pool)
+            require(n==expected,"queue discipline violated")
+            streak = streak+1 if queue[n] else 0
             seen.add(n)
     require(events[-1]["event"] == "end" and prior >= END, "truncated trial")
     # Time to confirm every reading scheduled during the deliberate disconnect.
@@ -56,7 +69,7 @@ def check_run(events):
     return None
 
 
-def load(root, smoke=False):
+def load(root, smoke=False, factorial=False, seed=SEED):
     for wal in root.glob("*/*.db-wal"):
         require(wal.stat().st_size == 0, "archive still has uncheckpointed WAL")
     resources = {}
@@ -68,9 +81,14 @@ def load(root, smoke=False):
     plan = plans[0]
     for key in ("seed", "orders", "topic", "sources", "sample_period_s", "alarm_deadline_s"):
         require(plan[key] == plans[1][key], "mismatched "+key)
-    orders = [["priority"]] if smoke else [list(x) for x in design()]
+    orders = [["priority"]] if smoke else (factorial_design(seed) if factorial else [list(x) for x in design(seed)])
     topic = PREFIX + ("smoke/" if smoke else "study/")
-    require(plan["orders"] == orders and plan["topic"] == topic and plan["seed"] == SEED,
+    if factorial:
+        topic += "factorial/"
+        for name in ("ablation.py","resilience.py","campaign.py"):
+            code = Path(__file__).with_name(name).read_bytes().replace(b"\r\n",b"\n")
+            require(hashlib.sha256(code).hexdigest()==plan["sources"][name],"source mismatch "+name)
+    require(plan["orders"] == orders and plan["topic"] == topic and plan["seed"] == seed,
             "unexpected trial design")
     require(plan["sample_period_s"]==PERIOD and plan["alarm_deadline_s"]==2,
             "timing plan mismatch")
@@ -80,7 +98,7 @@ def load(root, smoke=False):
         for path in (root/"sender").glob("*.jsonl"):
             events = [json.loads(line) for line in path.read_text().splitlines()]
             require(events and events[0].get("topic") == topic, "wrong study topic")
-            drain = check_run(events)
+            drain = check_run(events,factorial)
             row = audit(path, db, resources)
             row["outage_batch_ack_ms"] = drain
             row["epoch"] = events[0]["epoch"]

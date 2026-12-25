@@ -185,6 +185,7 @@ async def overview(request: Request, response: Response):
     qkd = request.app.state.qkd
     t2 = time_ns()
     sensor = request.app.state.sensor.snapshot()
+    sensor["has_factorial"] = (STATIC / "observations" / "factorial.html").is_file()
     sensor["has_study"] = (STATIC / "study.html").is_file()
     if getattr(request.app.state, "cpu_live", False):
         sensor["source"] = "pi-a-cpu"

@@ -112,6 +112,7 @@ new ResizeObserver(drawChart).observe(chart.parentElement);
 
 function renderSensor(sensor) {
   if (sensor.has_study && !checkingStability) { checkingStability = true; readStability(); }
+  element("factorial-link").hidden = !sensor.has_factorial;
   element("study-link").hidden = !sensor.has_study;
   element("results-link").hidden = !sensor.has_results;
   const cpu = sensor.source === "pi-a-cpu";
