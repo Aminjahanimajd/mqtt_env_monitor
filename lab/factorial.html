@@ -63,6 +63,7 @@ footer{justify-content:flex-start;gap:20px}
 </main>
 <script>
 const data=/*DATA*/;
+if(location.protocol==="file:")document.querySelector("nav a").hidden=true;
 const el=id=>document.getElementById(id);
 function draw(id,key,color){
  const target=el(id);

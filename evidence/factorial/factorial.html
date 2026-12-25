@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alarm scheduling · Two-Pi experiment</title>
+<style>
+:root{color-scheme:dark;--text:#ecf2fb;--dim:#b3c3d6;--mint:#65e1be;--line:#2b3a4c}
+*{box-sizing:border-box}
+body{margin:0;background:#0c121a;color:var(--text);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{width:min(980px,94%);margin:2rem auto 5rem}
+a{color:var(--mint);text-underline-offset:4px}
+nav,header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{padding-bottom:18px;border-bottom:1px solid var(--line);font-size:.92rem}
+nav span{color:var(--dim);font-family:monospace}
+h1{font-size:clamp(1.7rem,5vw,2.7rem);line-height:1.18;margin:32px 0 12px;letter-spacing:-.03em}
+h2{font-size:1.14rem;margin:0}
+p,details{color:var(--dim)}
+section{padding:clamp(14px,3vw,30px);margin:24px 0;border:1px solid var(--line);border-radius:16px;background:#131d29}
+select{font:inherit;background:#0c121a;padding:.45em .7em;border-radius:8px;border:1px solid #576d88;max-width:100%}
+label{font-size:.9rem;color:var(--dim);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.row{display:grid;grid-template-columns:175px 1fr 100px;gap:15px;align-items:center;padding:12px 0}
+.track{background:#263548;border-radius:4px;height:12px;overflow:hidden}
+.fill{display:block;height:100%}
+output{text-align:right;font:600 1rem monospace}
+dl{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 0}
+dt{color:var(--dim);font-size:.86rem}
+dd{font:600 1.4rem monospace;margin:4px 0}
+summary{cursor:pointer;color:var(--text)}
+details{margin:20px 0}
+footer{justify-content:flex-start;gap:20px}
+@media(max-width:620px){.row{grid-template-columns:1fr auto;gap:6px}.track{grid-row:2;grid-column:1/3}dl{grid-template-columns:1fr}main{margin-top:1rem}nav{font-size:.83rem}}
+</style>
+<main>
+<nav><a href="/">← Live monitor</a><span>ARCHIVED EXPERIMENT · PI A / PI B</span></nav>
+<h1>Which alarms arrived on time?</h1>
+<p>Two Raspberry Pi 4 boards exchanged synthetic pump readings over MQTT. Each of six scheduling rules faced the same planned six-second disconnect. The key budget was simulated.</p>
+<section>
+<header><h2>Alarm acknowledgements</h2>
+<label>Deadline<select id="deadline">
+<option value="100">100 ms</option><option value="500">500 ms</option><option value="1000">1 second</option>
+<option value="1500">1.5 seconds</option><option value="2000" selected>2 seconds</option>
+<option value="3000">3 seconds</option><option value="5000">5 seconds</option><option value="8000">8 seconds</option>
+</select></label></header>
+<p>Each rule handled 180 alarms over 12 trials. The timer starts at scheduled release. Missing acknowledgements count as misses.</p>
+<div id="alarms" aria-live="polite"></div>
+</section>
+<section>
+<h2>What happened to ordinary readings?</h2>
+<p>Ordinary readings acknowledged by the end of each 24-second trial, regardless of delay. Each rule handled 780 ordinary readings.</p>
+<div id="ordinary"></div>
+</section>
+<section>
+<h2>Does a reserve help when alarms already have priority?</h2>
+<p>Paired difference at the original 2-second deadline. One comparison per block, with the same two boards throughout.</p>
+<dl><div><dt>Change in timely alarms</dt><dd id="delta"></dd></div><div><dt>95% bootstrap interval</dt><dd id="interval"></dd></div><div><dt>Wins / ties / losses</dt><dd id="blocks"></dd></div></dl>
+<p>Differences are in percentage points. The interval describes variation across these 12 blocks only. A tie across all blocks cannot rule out a difference elsewhere.</p>
+</section>
+<details><summary>How the test worked</summary>
+<p>Each trial generated 80 readings at four per second. A five-credit buffer regenerated one credit per 250 ms outside the outage. Every attempt spent a credit. The simulated status service was unavailable from second 14 to 15. The reserve protected two credits until second 20.</p>
+<p>FIFO serves the oldest reading. Reserve only serves the oldest eligible reading. Priority favors alarms. Earliest deadline uses two seconds for alarms and five for other samples. Weighted round robin allows three alarm attempts before an ordinary attempt if one is waiting.</p>
+<p>The sender waited for a storage acknowledgement. A timeout could trigger another attempt. The receiver counted duplicate copies separately. Physical network delays varied between trials. Changing the deadline above rescales the analysis without rerunning the scheduler.</p></details>
+<footer><span>Download CSV</span><a href="trials.csv">72 trials</a><a href="summary.csv">Totals</a><a href="paired.csv">Paired results</a><a href="effects.csv">Effect sizes</a></footer>
+</main>
+<script>
+const data={"rows": [{"policy": "fifo", "generated": 960, "alarms": 180, "alarm_timely": 0, "routine_timely": 239, "ordinary_acked": 731, "attempts": 912, "acked": 911, "received": 911, "pending": 49, "duplicates": 1, "timeouts": 1, "errors": 0, "clock_windows": 911, "clock_missing": 0, "sender_throttle_samples": 0, "receiver_throttle_samples": 0, "alarm_100ms": 0, "alarm_500ms": 0, "alarm_1000ms": 0, "alarm_1500ms": 0, "alarm_2000ms": 0, "alarm_3000ms": 0, "alarm_5000ms": 0, "alarm_8000ms": 180}, {"policy": "priority", "generated": 960, "alarms": 180, "alarm_timely": 180, "routine_timely": 240, "ordinary_acked": 714, "attempts": 899, "acked": 894, "received": 896, "pending": 66, "duplicates": 3, "timeouts": 3, "errors": 0, "clock_windows": 897, "clock_missing": 0, "sender_throttle_samples": 0, "receiver_throttle_samples": 0, "alarm_100ms": 28, "alarm_500ms": 91, "alarm_1000ms": 134, "alarm_1500ms": 174, "alarm_2000ms": 180, "alarm_3000ms": 180, "alarm_5000ms": 180, "alarm_8000ms": 180}, {"policy": "reserve", "generated": 960, "alarms": 180, "alarm_timely": 180, "routine_timely": 239, "ordinary_acked": 717, "attempts": 900, "acked": 897, "received": 899, "pending": 63, "duplicates": 1, "timeouts": 1, "errors": 0, "clock_windows": 897, "clock_missing": 0, "sender_throttle_samples": 0, "receiver_throttle_samples": 0, "alarm_100ms": 32, "alarm_500ms": 48, "alarm_1000ms": 48, "alarm_1500ms": 155, "alarm_2000ms": 180, "alarm_3000ms": 180, "alarm_5000ms": 180, "alarm_8000ms": 180}, {"policy": "both", "generated": 960, "alarms": 180, "alarm_timely": 180, "routine_timely": 240, "ordinary_acked": 708, "attempts": 888, "acked": 888, "received": 888, "pending": 72, "duplicates": 0, "timeouts": 0, "errors": 0, "clock_windows": 888, "clock_missing": 0, "sender_throttle_samples": 0, "receiver_throttle_samples": 0, "alarm_100ms": 43, "alarm_500ms": 102, "alarm_1000ms": 144, "alarm_1500ms": 180, "alarm_2000ms": 180, "alarm_3000ms": 180, "alarm_5000ms": 180, "alarm_8000ms": 180}, {"policy": "edf", "generated": 960, "alarms": 180, "alarm_timely": 0, "routine_timely": 240, "ordinary_acked": 732, "attempts": 912, "acked": 912, "received": 912, "pending": 48, "duplicates": 0, "timeouts": 0, "errors": 0, "clock_windows": 912, "clock_missing": 0, "sender_throttle_samples": 0, "receiver_throttle_samples": 0, "alarm_100ms": 0, "alarm_500ms": 0, "alarm_1000ms": 0, "alarm_1500ms": 0, "alarm_2000ms": 0, "alarm_3000ms": 70, "alarm_5000ms": 179, "alarm_8000ms": 180}, {"policy": "wrr", "generated": 960, "alarms": 180, "alarm_timely": 180, "routine_timely": 240, "ordinary_acked": 730, "attempts": 912, "acked": 910, "received": 912, "pending": 50, "duplicates": 0, "timeouts": 0, "errors": 0, "clock_windows": 910, "clock_missing": 0, "sender_throttle_samples": 0, "receiver_throttle_samples": 0, "alarm_100ms": 29, "alarm_500ms": 48, "alarm_1000ms": 109, "alarm_1500ms": 180, "alarm_2000ms": 180, "alarm_3000ms": 180, "alarm_5000ms": 180, "alarm_8000ms": 180}], "labels": {"fifo": "FIFO", "priority": "Priority", "reserve": "Reserve only", "both": "Priority + reserve", "edf": "Earliest deadline", "wrr": "Weighted round robin"}, "effect": {"contrast": "both-priority", "effect_pp": 0.0, "low_pp": 0.0, "high_pp": 0.0, "p": 1.0, "wins": 0, "ties": 12, "losses": 0, "holm": 1}};
+if(location.protocol==="file:")document.querySelector("nav a").hidden=true;
+const el=id=>document.getElementById(id);
+function draw(id,key,color){
+ const target=el(id);
+ target.replaceChildren();
+ for(const r of data.rows){
+  const n=r[key], total=id==="alarms"?r.alarms:r.generated-r.alarms;
+  const row=document.createElement("div"), track=document.createElement("div"), fill=document.createElement("span"), count=document.createElement("output");
+  row.className="row";track.className="track";fill.className="fill";
+  fill.style.background=color;fill.style.width=(100*n/total)+"%";
+  count.textContent=n+" / "+total;
+  track.append(fill);row.append(data.labels[r.policy],track,count);target.append(row);
+ }
+}
+function refresh(){draw("alarms","alarm_"+el("deadline").value+"ms","#65e1be")}
+el("deadline").addEventListener("change",refresh);refresh();
+draw("ordinary","ordinary_acked","#beaaff");
+const e=data.effect;
+el("delta").textContent=e.effect_pp.toFixed(2)+" pp";
+el("interval").textContent=e.low_pp.toFixed(2)+" to "+e.high_pp.toFixed(2);
+el("blocks").textContent=[e.wins,e.ties,e.losses].join(" / ");
+</script>
+</html>

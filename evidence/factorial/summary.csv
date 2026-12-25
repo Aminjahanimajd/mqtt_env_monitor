@@ -1,0 +1,7 @@
+policy,generated,alarms,alarm_timely,routine_timely,ordinary_acked,attempts,acked,received,pending,duplicates,timeouts,errors,clock_windows,clock_missing,sender_throttle_samples,receiver_throttle_samples,alarm_100ms,alarm_500ms,alarm_1000ms,alarm_1500ms,alarm_2000ms,alarm_3000ms,alarm_5000ms,alarm_8000ms
+fifo,960,180,0,239,731,912,911,911,49,1,1,0,911,0,0,0,0,0,0,0,0,0,0,180
+priority,960,180,180,240,714,899,894,896,66,3,3,0,897,0,0,0,28,91,134,174,180,180,180,180
+reserve,960,180,180,239,717,900,897,899,63,1,1,0,897,0,0,0,32,48,48,155,180,180,180,180
+both,960,180,180,240,708,888,888,888,72,0,0,0,888,0,0,0,43,102,144,180,180,180,180,180
+edf,960,180,0,240,732,912,912,912,48,0,0,0,912,0,0,0,0,0,0,0,0,70,179,180
+wrr,960,180,180,240,730,912,910,912,50,0,0,0,910,0,0,0,29,48,109,180,180,180,180,180
