@@ -17,8 +17,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import httpx
 
-from dashboard.monitor import KeyStatus, QkdMonitor, SensorMonitor, StatusEvent
+from dashboard.monitor import QkdMonitor, SensorMonitor, StatusEvent
 from dashboard.qkd_mock import Scenario
+from dashboard.status_contract import read_status
 from dashboard.recorder import Recipe
 from dashboard.workspace import router as workspace_router
 
@@ -36,8 +37,7 @@ async def poll_qkd(client: httpx.AsyncClient, qkd: QkdMonitor):
         response_ms = None
         try:
             response = await client.get(QKD_STATUS_PATH)
-            response.raise_for_status()
-            status = KeyStatus.model_validate_json(response.content)
+            status = read_status(response)
             response_ms = round((perf_counter() - start) * 1000, 2)
         except (httpx.HTTPError, ValueError) as error:
             LOGGER.debug("QKD status probe failed: %s", type(error).__name__)

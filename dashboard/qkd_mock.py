@@ -2,6 +2,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
+from fastapi.responses import JSONResponse
 
 ScenarioName = Literal["healthy", "low_keys", "empty", "outage"]
 SCENARIO_KEY_COUNTS = {"healthy": 42, "low_keys": 4, "empty": 0}
@@ -24,7 +25,8 @@ async def status(slave_sae_id: str, response: Response):
     response.headers["Cache-Control"] = "no-store"
     mode = app.state.mode
     if mode == "outage":
-        raise HTTPException(503, "Simulated QKD service outage")
+        return JSONResponse({"message": "Simulated QKD service outage"},
+                            status_code=503, headers={"Cache-Control": "no-store"})
     return {
         "source_KME_ID": "demo-kme-a",
         "target_KME_ID": "demo-kme-b",
