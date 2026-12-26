@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 570" width="1080" height="570" role="img">
+<title>Alarm deadlines and routine confirmations across 72 trials</title>
+<rect width="1080" height="570" fill="#f6f8fc"/>
+<g font-family="DejaVu Sans,Arial,sans-serif" fill="#152942">
+<text x="26" y="38" font-size="27" font-weight="700">Which readings get through after reconnection?</text>
+<text x="26" y="68" font-size="17" font-weight="400">Two Raspberry Pi 4 boards   /   Synthetic pump readings   /   Simulated key supply</text>
+<text x="26" y="115" font-size="17" font-weight="700">Queue policy</text>
+<text x="259" y="115" font-size="18" font-weight="700">Alarms by 0.5 s</text>
+<text x="259" y="138" font-size="14" font-weight="400">out of 180   |   range per trial</text>
+<text x="26" y="178" font-size="17" font-weight="600">FIFO</text>
+<text x="259" y="178" font-size="19" font-weight="700">0</text>
+<text x="336" y="178" font-size="15" font-weight="400">0 to 0 of 15</text>
+<rect x="259" y="187" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="259" y="187" width="0.00" height="8" rx="3" fill="#995225"/>
+<text x="26" y="236" font-size="17" font-weight="600">Priority</text>
+<text x="259" y="236" font-size="19" font-weight="700">91</text>
+<text x="336" y="236" font-size="15" font-weight="400">2 to 9 of 15</text>
+<rect x="259" y="245" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="259" y="245" width="111.73" height="8" rx="3" fill="#995225"/>
+<text x="26" y="294" font-size="17" font-weight="600">Reserve only</text>
+<text x="259" y="294" font-size="19" font-weight="700">48</text>
+<text x="336" y="294" font-size="15" font-weight="400">4 to 4 of 15</text>
+<rect x="259" y="303" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="259" y="303" width="58.93" height="8" rx="3" fill="#995225"/>
+<text x="26" y="352" font-size="17" font-weight="600">Priority + reserve</text>
+<text x="259" y="352" font-size="19" font-weight="700">102</text>
+<text x="336" y="352" font-size="15" font-weight="400">6 to 9 of 15</text>
+<rect x="259" y="361" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="259" y="361" width="125.23" height="8" rx="3" fill="#995225"/>
+<text x="26" y="410" font-size="17" font-weight="600">Earliest deadline</text>
+<text x="259" y="410" font-size="19" font-weight="700">0</text>
+<text x="336" y="410" font-size="15" font-weight="400">0 to 0 of 15</text>
+<rect x="259" y="419" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="259" y="419" width="0.00" height="8" rx="3" fill="#995225"/>
+<text x="26" y="468" font-size="17" font-weight="600">Weighted round robin</text>
+<text x="259" y="468" font-size="19" font-weight="700">48</text>
+<text x="336" y="468" font-size="15" font-weight="400">4 to 4 of 15</text>
+<rect x="259" y="477" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="259" y="477" width="58.93" height="8" rx="3" fill="#995225"/>
+<text x="527" y="115" font-size="18" font-weight="700">Alarms by 2 s</text>
+<text x="527" y="138" font-size="14" font-weight="400">out of 180   |   range per trial</text>
+<text x="527" y="178" font-size="19" font-weight="700">0</text>
+<text x="604" y="178" font-size="15" font-weight="400">0 to 0 of 15</text>
+<rect x="527" y="187" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="527" y="187" width="0.00" height="8" rx="3" fill="#11655e"/>
+<text x="527" y="236" font-size="19" font-weight="700">180</text>
+<text x="604" y="236" font-size="15" font-weight="400">15 to 15 of 15</text>
+<rect x="527" y="245" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="527" y="245" width="221.00" height="8" rx="3" fill="#11655e"/>
+<text x="527" y="294" font-size="19" font-weight="700">180</text>
+<text x="604" y="294" font-size="15" font-weight="400">15 to 15 of 15</text>
+<rect x="527" y="303" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="527" y="303" width="221.00" height="8" rx="3" fill="#11655e"/>
+<text x="527" y="352" font-size="19" font-weight="700">180</text>
+<text x="604" y="352" font-size="15" font-weight="400">15 to 15 of 15</text>
+<rect x="527" y="361" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="527" y="361" width="221.00" height="8" rx="3" fill="#11655e"/>
+<text x="527" y="410" font-size="19" font-weight="700">0</text>
+<text x="604" y="410" font-size="15" font-weight="400">0 to 0 of 15</text>
+<rect x="527" y="419" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="527" y="419" width="0.00" height="8" rx="3" fill="#11655e"/>
+<text x="527" y="468" font-size="19" font-weight="700">180</text>
+<text x="604" y="468" font-size="15" font-weight="400">15 to 15 of 15</text>
+<rect x="527" y="477" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="527" y="477" width="221.00" height="8" rx="3" fill="#11655e"/>
+<text x="795" y="115" font-size="18" font-weight="700">Routine by cutoff</text>
+<text x="795" y="138" font-size="14" font-weight="400">out of 780   |   range per trial</text>
+<text x="795" y="178" font-size="19" font-weight="700">731</text>
+<text x="872" y="178" font-size="15" font-weight="400">60 to 61 of 65</text>
+<rect x="795" y="187" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="795" y="187" width="207.12" height="8" rx="3" fill="#305498"/>
+<text x="795" y="236" font-size="19" font-weight="700">714</text>
+<text x="872" y="236" font-size="15" font-weight="400">45 to 61 of 65</text>
+<rect x="795" y="245" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="795" y="245" width="202.30" height="8" rx="3" fill="#305498"/>
+<text x="795" y="294" font-size="19" font-weight="700">717</text>
+<text x="872" y="294" font-size="15" font-weight="400">59 to 60 of 65</text>
+<rect x="795" y="303" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="795" y="303" width="203.15" height="8" rx="3" fill="#305498"/>
+<text x="795" y="352" font-size="19" font-weight="700">708</text>
+<text x="872" y="352" font-size="15" font-weight="400">59 to 59 of 65</text>
+<rect x="795" y="361" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="795" y="361" width="200.60" height="8" rx="3" fill="#305498"/>
+<text x="795" y="410" font-size="19" font-weight="700">732</text>
+<text x="872" y="410" font-size="15" font-weight="400">61 to 61 of 65</text>
+<rect x="795" y="419" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="795" y="419" width="207.40" height="8" rx="3" fill="#305498"/>
+<text x="795" y="468" font-size="19" font-weight="700">730</text>
+<text x="872" y="468" font-size="15" font-weight="400">60 to 61 of 65</text>
+<rect x="795" y="477" width="221.00" height="8" rx="3" fill="#dae2ed"/>
+<rect x="795" y="477" width="206.83" height="8" rx="3" fill="#305498"/>
+<text x="26" y="523" font-size="16" font-weight="400">Bars start at zero. Each row covers 12 trials. The 0.5 s threshold is exploratory.</text>
+<text x="26" y="548" font-size="15" font-weight="400">Time runs from scheduled release to sender acknowledgement. Routine cutoff is 24 s after trial start.</text>
+</g></svg>

@@ -2,11 +2,17 @@
 
 What happens to urgent alarms when an edge device reconnects with a backlog? This Python and Docker Compose testbed pairs an MQTT publisher with an independent SQLite recorder, a FastAPI dashboard and a simulated Quantum Key Distribution (QKD) status service.
 
+[Read the pump case and architecture](docs/pump-case.md) | [Compare policies by block](evidence/factorial/paired-deadlines.csv)
+
+![Alarm confirmations and routine traffic in 72 physical trials](evidence/factorial/deadlines.svg)
+
+Run `python evidence/rebuild.py` with Python 3.11+ to check the published figure and paired differences offline.
+
 [Six-policy physical study](docs/physical-factorial.md) | [Trial-level evidence](evidence/factorial/trials.csv) | [Simulations and Linux controls](docs/controlled-followup.md)
 
 **Latest physical result.** In 72 trials on two Raspberry Pi 4 boards, four scheduling rules tied at 180/180 alarms acknowledged within two seconds. Weighted round robin confirmed 730 ordinary readings by cutoff versus 708 for priority with a reserve. At a shorter exploratory deadline of 500 ms, the same rules confirmed 48 and 102 alarms respectively. These results depend on the workload and deadline.
 
-[Scientific audit](docs/scientific-audit.md) · [Three-arm follow-up and operator guide](docs/two-pi-study.md) · [Initial two-board measurements](docs/physical-results.md) · [Original scheduling study](docs/resilience.md)
+[Scientific audit](docs/scientific-audit.md) Â· [Three-arm follow-up and operator guide](docs/two-pi-study.md) Â· [Initial two-board measurements](docs/physical-results.md) Â· [Original scheduling study](docs/resilience.md)
 
 In the [36-trial follow-up](docs/ablation-results.md), FIFO confirmed 0/180 alarms within two seconds, priority alone confirmed 150/180, and adding a two-credit reserve confirmed 180/180. Priority improved all 12 blocks. Adding the reserve improved three blocks and tied in nine. FIFO stored the most total readings. Recount all 2,880 scheduled samples with `python lab/study_extract.py evidence/ablation`.
 
@@ -30,10 +36,10 @@ The network, local storage and acknowledgments were measured on physical hardwar
 
 ```mermaid
 flowchart LR
-  A[Pi A · Python publisher] --> Q[SQLite outbox for buffered policies]
-  Q --> B[Pi B · Mosquitto]
+  A[Pi A Â· Python publisher] --> Q[SQLite outbox for buffered policies]
+  Q --> B[Pi B Â· Mosquitto]
   A -->|Direct mode| B
-  B --> R[Receiver · SQLite]
+  B --> R[Receiver Â· SQLite]
   R -->|Confirmation via MQTT| A
   B --> D[Live dashboard]
   S[Simulated QKD status] --> D

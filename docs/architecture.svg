@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="476" viewBox="0 0 1080 476" role="img">
+<title>Separate paths for physical trials and simulated service observation</title>
+<rect width="1080" height="476" fill="#f6f8fc"/>
+<g font-family="DejaVu Sans,Arial,sans-serif" fill="#152942">
+<g font-size="21" font-weight="700">
+<text x="26" y="37">01   Physical trials   /   scheduled release to application acknowledgement</text>
+<text x="26" y="278">02   Monitoring demo   /   service availability and evidence capture</text>
+</g>
+<g fill="#e1f1ed" stroke="#487d7b">
+<rect x="26" y="68" width="296" height="100" rx="12"/><rect x="392" y="68" width="296" height="100" rx="12"/><rect x="758" y="68" width="296" height="100" rx="12"/>
+</g>
+<g fill="#e4ebf9" stroke="#5273a1">
+<rect x="26" y="308" width="296" height="100" rx="12"/><rect x="392" y="308" width="296" height="100" rx="12"/><rect x="758" y="308" width="296" height="100" rx="12"/>
+</g>
+<g stroke="#405671" stroke-width="2" fill="none">
+<path d="M324 118H387"/><path d="M690 118H753"/><path d="M900 170V195H174V173"/>
+<path d="M324 358H387"/><path d="M690 358H753"/>
+</g>
+<path fill="#405671" d="M387 118l-12 -6v12Z M753 118l-12 -6v12Z M174 173l-6 12h12Z M324 358l12 -6v12Z M387 358l-12 -6v12Z M690 358l12 -6v12Z M753 358l-12 -6v12Z"/>
+<g font-size="19" text-anchor="middle" font-weight="700">
+<text x="174" y="102">Pi sender</text><text x="540" y="102">MQTT broker</text><text x="906" y="102">Pi receiver</text>
+<text x="174" y="342">QKD status mock</text><text x="540" y="342">FastAPI dashboard</text><text x="906" y="342">Recorder service</text>
+</g>
+<g font-size="16" text-anchor="middle">
+<text x="174" y="130">Pump trace + queue policy</text><text x="174" y="151">Simulated key credits</text>
+<text x="540" y="130">Shared Wi-Fi hotspot</text><text x="540" y="151">Real message transport</text>
+<text x="906" y="130">SQLite receipt by run and ID</text><text x="906" y="151">Commit before reply</text>
+<text x="540" y="219">Application ACK returns via MQTT after storage</text>
+<text x="174" y="370">Synthetic counts or HTTP 503</text><text x="174" y="391">No key delivery</text>
+<text x="540" y="370">Live MQTT subscription</text><text x="540" y="391">HTTP status polling</text>
+<text x="906" y="370">Independent capture</text><text x="906" y="391">SQLite + CSV / JSON export</text>
+<text x="540" y="448">The trial scheduler models its own credit supply. It does not fetch credits from the dashboard.</text>
+</g></g></svg>
