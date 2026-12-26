@@ -1,6 +1,20 @@
-# IoT Environmental Monitoring System
+# MQTT monitoring and edge experiments
 
-## Overview
+**[Open the two-board research project →](https://github.com/Aminjahanimajd/mqtt_env_monitor/tree/qkd-service-dashboard)**
+
+When a gateway reconnects with a queue of pending readings, which should it send first? I tested six policies on two Raspberry Pi 4 boards in 72 trials. Four policies confirmed all 180 synthetic alarms within two seconds. Shorter deadlines changed the trade-off with routine traffic. MQTT transport was physical and key availability was simulated.
+
+[Architecture and results](https://github.com/Aminjahanimajd/mqtt_env_monitor/blob/qkd-service-dashboard/docs/pump-case.md) · [CSV evidence](https://github.com/Aminjahanimajd/mqtt_env_monitor/blob/qkd-service-dashboard/evidence/factorial/trials.csv) · [Full study](https://github.com/Aminjahanimajd/mqtt_env_monitor/blob/qkd-service-dashboard/docs/physical-factorial.md)
+
+To check the results offline with Python 3.11+, start from a new checkout.
+
+```sh
+git clone --branch qkd-service-dashboard --single-branch https://github.com/Aminjahanimajd/mqtt_env_monitor.git edge-study
+cd edge-study
+python evidence/rebuild.py
+```
+
+## Original environmental monitor on this branch
 
 This project implements an integrated system to collect, process, and store real-time sensor data using MQTT, Python, and multiple database platforms (PostgreSQL, MongoDB, Neo4j). It demonstrates managing IoT big data efficiently across SQL, document, and graph databases.
 
