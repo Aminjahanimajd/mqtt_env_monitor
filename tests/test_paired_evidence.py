@@ -32,12 +32,23 @@ class PairedEvidence(unittest.TestCase):
         self.check_summary("dual")
 
     def test_split_trace(self):
-        self.check_summary("split")
-        parts = load("split-copies.csv")
+        self.check_components("split")
+
+    def test_distributed_split_trace(self):
+        self.check_components("distributed")
+        probes = load("distributed-clocks.csv")
+        self.assertEqual([r["probe"] for r in probes], ["start", "1", "2", "3", "4", "5"])
+        self.assertEqual(len({r["applied"] for r in probes}), 1)
+        for row in probes:
+            self.assertTrue(0 <= float(row["upper"]) - float(row["lower"]) <= 0.18)
+
+    def check_components(self, prefix):
+        self.check_summary(prefix)
+        parts = load(f"{prefix}-copies.csv")
         indexed = {(r["run"], r["sequence"]): r for r in parts}
         self.assertEqual(len(indexed), 840)
         self.assertEqual(len(parts), 840)
-        for row in load("split-trace.csv"):
+        for row in load(f"{prefix}-trace.csv"):
             if row["policy"] == "split":
                 item = indexed.pop((row["run"], row["sequence"]))
                 self.assertEqual(

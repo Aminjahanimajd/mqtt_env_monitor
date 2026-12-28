@@ -66,6 +66,12 @@ Each row covers 120 issued readings across five blocks of 24. Totals cover 840 p
         + table("split", ["durable", "dual", "split"])
         + """
 
+## Distributed split trial, two Pi 4 boards with both recorders on the receiving board
+
+"""
+        + table("distributed", ["durable", "dual", "split"])
+        + """
+
 Compare channels within a table. The separate runs used different network paths and resource contention. Read the [experiment design](path-study.md) before interpreting the results.
 """
     )

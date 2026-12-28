@@ -22,12 +22,24 @@ In this single-board run all three channels stored and confirmed 840 readings ea
 
 [Trial rows](split-summary.csv) · [Sample trace](split-trace.csv) · [Copies per recorder](split-copies.csv)
 
+## Distributed recorder follow-up
+
+The two Pi 4 boards rejoined the same 2.4 GHz hotspot. One board hosted the publisher and both brokers. The other ran two independent recorder processes and two SQLite ledgers for the split channel. Each broker path used a separate SSH tunnel. The recorder restart and database lock affected only the primary recorder of the split channel. Both recorders share the same board, SD card and network. These results concern process and path failures. A receiver board outage would still remove both recorders.
+
+Of 840 readings on each channel, **834 split, 692 dual and 521 durable** were confirmed within 500 ms. Split recorded 840 unique identities and confirmed 840 by cutoff. It produced 26 extra arrivals. During the primary recorder restart split met 114/120 deadlines. During the primary database lock it met 120/120. See [all controls, conditions and block ranges](path-counts.md).
+
+The primary alone held 489 readings, the standby alone held 332, and both held 19. These counts distinguish a successful single commit from a second durable copy. All 245 SQLite files passed the integrity and exported-row checks. Consolidating the 35 pairs independently reproduced the published per-recorder counts. The largest distance from the applied clock offset to a sampled interval endpoint was 78.6 ms. The 500 ms figure uses the sender clock alone. Sampled offsets characterize scheduling uncertainty and cannot establish one-way delay.
+
+[Trial rows](distributed-summary.csv) · [Sample trace](distributed-trace.csv) · [Copies per recorder](distributed-copies.csv) · [Clock probes](distributed-clocks.csv)
+
 ## Reproduction
 
 Use the original protocol with a new study UUID and five blocks per campaign. Run commands in dedicated lab directories with the specified Python environment and local broker binary. Set the same mode for both runners and the analysis commands.
 
 - For the two-board study export PAIRED_DUAL=1. Add a second reverse forward on 127.0.0.1 port 19885 to the same loopback port on the publisher. Use separate SSH processes. The controls are persistent and durable.
 - For the single-board study set PAIRED_SPLIT=1 and PAIRED_LOOPBACK=1. Use distinct sender and receiver working directories on the same board. Each needs delivery.py and paired.py. The sender needs the broker binary. Reserve loopback ports 29883 through 29885. Use the same future monotonic start and offset zero. The controls are durable and dual.
+- For the distributed recorder campaign set PAIRED_SPLIT=1 and leave PAIRED_LOOPBACK unset. Use the same two forwards as the two-board study. Use the sender start and the measured receiver offset from the original protocol.
+- For ledger verification place each STUDY.out log beside the respective STUDY directory in separate sender and receiver folders. Keep SQLite sidecars alongside the stopped ledgers. Run `python -m lab.verify_ledgers TX RX` with the corresponding campaign environment. Verification checks trial UUIDs, database integrity, role and policy, per-board boot continuity, the expected file set and every exported row.
 - From the repository root run `python -m lab.delivery_report TX RX summary.csv` and `python -m lab.delivery_trace TX RX trace.csv` on the two runner outputs. For split add `--copies copies.csv` to the trace command. Output paths must be new.
 - For each stopped split trial run `python -m lab.consolidate RUNsplit.db RUNspare.db combined.db` on complete SQLite files including any sidecars. Use the trial UUID for RUN. The output is a separate analysis database. Arrival clocks are comparable only on the same boot of the same receiving board.
 - Run `python -m lab.compare_paths` to regenerate the counts table and `python -m pytest -q tests/test_paired_evidence.py` to check trace totals. The local broker integration test in tests/test_split.py requires Mosquitto on PATH.
