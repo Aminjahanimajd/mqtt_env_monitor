@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 from statistics import median
 
-from .paired import faults, policies
+from .paired import faults, policies, merged
 
 
 def index(path, role):
@@ -99,6 +99,22 @@ def report(tx, rx, blocks):
     for key in required:
         block, fault, _ = key
         trial = a[key]
+        if trial["policy"] == "split":
+            receiver = b[key]
+            for part in ("primary_rows", "standby_rows"):
+                rows = receiver.get(part)
+                if not isinstance(rows, list) or len({r[0] for r in rows}) != len(rows):
+                    raise ValueError("Invalid recorder component")
+                if any(
+                    len(r) != 4
+                    or any(type(v) is not int or v < 0 for v in r)
+                    or r[3] < 1
+                    for r in rows
+                ):
+                    raise ValueError("Invalid component counters")
+            union = merged(receiver["primary_rows"], receiver["standby_rows"])
+            if [list(r) for r in union] != receiver["rows"]:
+                raise ValueError("Recorder union mismatch")
         if sorted(trial["order"]) != sorted(policies):
             raise ValueError("Invalid channel order")
         signature = (trial["uid"], trial["order"], trial["target"])

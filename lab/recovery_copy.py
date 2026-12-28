@@ -39,11 +39,13 @@ def main():
     p.add_argument("db", type=Path)
     p.add_argument("run", type=lambda x: str(UUID(x)))
     p.add_argument("--port", type=int, default=19883)
-    p.add_argument("--policy", choices=("durable", "dual"), default="durable")
+    p.add_argument("--policy", choices=("durable", "dual", "split"), default="durable")
     p.add_argument("--backup-port", type=int, default=19885)
     args = p.parse_args()
-    if args.policy == "dual" and (
-        args.port == args.backup_port or not 1 <= args.backup_port <= 65535
+    if (
+        args.policy in ("dual", "split")
+        and args.role == "sender"
+        and (args.port == args.backup_port or not 1 <= args.backup_port <= 65535)
     ):
         p.error("choose a distinct backup port")
     prepare(args.source, args.db, args.run, args.role, args.policy)

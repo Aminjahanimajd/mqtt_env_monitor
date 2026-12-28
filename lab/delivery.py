@@ -144,13 +144,18 @@ def run(args):
     confirmations = Queue(512)
     receiver = args.role == "receiver"
     ledger = Ledger(args.db, args.run, args.policy, args.role, args.wal)
-    persistent = receiver and args.policy != "clean"
+    split = args.policy == "split"
+    persistent = receiver and args.policy not in ("clean", "split")
     prefix = "delivery/" + args.run + "/" + args.policy + "/"
-    dual = args.policy == "dual"
+    dual = split or args.policy == "dual"
     durable = dual or args.policy == "durable"
     store_lock = Lock()
     clients = []
-    for port in [args.port, args.backup_port] if dual else [args.port]:
+    for port in (
+        [args.port, args.backup_port]
+        if dual and not (split and receiver)
+        else [args.port]
+    ):
         clients.append(make_client(prefix + args.role, persistent))
     ready = {c: Event() for c in clients}
     leases = {c: RecorderLease() for c in clients}
@@ -226,8 +231,11 @@ def run(args):
                 except Empty:
                     break
 
-        def send(seq, born):
-            for c in routes():
+        def send(seq, born, retry=False):
+            available = routes()
+            if split and retry:
+                available.reverse()
+            for c in available:
                 result = c.publish(prefix + "data", json.dumps([seq, born]), qos=1)
                 if result.rc == mqtt.MQTT_ERR_SUCCESS:
                     break
@@ -247,7 +255,7 @@ def run(args):
             until = time.monotonic() + args.seconds
             while time.monotonic() < until:
                 for c in clients:
-                    if ready[c].is_set():
+                    if ready[c].is_set() and not (split and store_lock.locked()):
                         c.publish(prefix + "ack", b"subscribed", qos=0, retain=False)
                 time.sleep(
                     min(0.075 if dual else 0.2, max(0, until - time.monotonic()))
@@ -272,14 +280,14 @@ def run(args):
             if durable and routes() and time.monotonic() >= next_retry:
                 for n, b in window.due(ledger.pending(), time.monotonic()):
                     if n != seq:
-                        send(n, b)
+                        send(n, b, True)
                 next_retry = time.monotonic() + (0.07 if dual else 0.2)
         end = time.monotonic() + args.grace
         while time.monotonic() < end:
             drain()
             if durable and routes() and time.monotonic() >= next_retry:
                 for row in window.due(ledger.pending(), time.monotonic()):
-                    send(*row)
+                    send(*row, retry=True)
                 next_retry = time.monotonic() + (0.07 if dual else 0.2)
             time.sleep(0.025)
         shutdown()
@@ -297,7 +305,9 @@ def run(args):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("role", choices=["receiver", "sender"])
-    p.add_argument("policy", choices=["clean", "persistent", "durable", "dual"])
+    p.add_argument(
+        "policy", choices=["clean", "persistent", "durable", "dual", "split"]
+    )
     p.add_argument("run", type=lambda x: str(UUID(x)))
     p.add_argument("db", type=Path)
     p.add_argument("--host", default="127.0.0.1")
@@ -312,8 +322,10 @@ def main():
     group.add_argument("--start-utc", type=float, default=0)
     group.add_argument("--start-monotonic", type=float, default=0)
     args = p.parse_args()
-    if args.policy == "dual" and (
-        args.port == args.backup_port or not 1 <= args.backup_port <= 65535
+    if (
+        args.policy in ("dual", "split")
+        and args.role == "sender"
+        and (args.port == args.backup_port or not 1 <= args.backup_port <= 65535)
     ):
         p.error("choose a distinct backup port")
     if not (

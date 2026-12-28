@@ -14,11 +14,33 @@ import time
 import uuid
 from pathlib import Path
 
+loopback = os.getenv("PAIRED_LOOPBACK") == "1"
+primary_port = 29883 if loopback else 19883
+proxy_port = primary_port + 1
+backup_port = primary_port + 2
 policies = [
     "dual" if os.getenv("PAIRED_DUAL") == "1" else "clean",
     "persistent",
     "durable",
 ]
+if os.getenv("PAIRED_SPLIT") == "1":
+    policies = ["split", "dual", "durable"]
+
+
+def merged(primary, standby):
+    """Union of committed identities, with all repeat arrivals counted."""
+    records = {}
+    for seq, born, arrival, copies in [*primary, *standby]:
+        if seq in records:
+            previous, stamp, count = records[seq]
+            if previous != born:
+                raise ValueError("Conflicting recorder identity")
+            arrival = min(stamp, arrival)
+            copies += count
+        records[seq] = (born, arrival, copies)
+    return [(seq, *values) for seq, values in sorted(records.items())]
+
+
 faults = ["baseline", "receiver", "broker", "publisher", "link", "lock", "cpu"]
 
 
@@ -29,7 +51,10 @@ def wait(t):
 def proxy(stop, paused):
     def relay(s):
         try:
-            with s, socket.create_connection(("127.0.0.1", 19883), timeout=2) as t:
+            with (
+                s,
+                socket.create_connection(("127.0.0.1", primary_port), timeout=2) as t,
+            ):
                 while not paused.is_set() and not stop.is_set():
                     for sock in select.select([s, t], [], [], 0.03)[0]:
                         data = sock.recv(8192)
@@ -41,7 +66,7 @@ def proxy(stop, paused):
 
     with socket.socket() as srv:
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        srv.bind(("127.0.0.1", 19884))
+        srv.bind(("127.0.0.1", proxy_port))
         srv.listen()
         srv.settimeout(0.1)
         while not stop.is_set():
@@ -76,8 +101,9 @@ def main(role, start, study, blocks, offset=0.0):
         return sp.Popen(args, stdout=log, stderr=log)
 
     def boot():
-        return launch("./pkg/usr/sbin/mosquitto", "-p", "19883")
+        return launch("./pkg/usr/sbin/mosquitto", "-p", str(primary_port))
 
+    spare = None
     secondary = None
     if tx:
         broker = boot()
@@ -86,7 +112,7 @@ def main(role, start, study, blocks, offset=0.0):
     rng = random.Random(2812)
     try:
         if tx and "dual" in policies:
-            secondary = launch("./pkg/usr/sbin/mosquitto", "-p", "19885")
+            secondary = launch("./pkg/usr/sbin/mosquitto", "-p", str(backup_port))
         for block in range(blocks):
             for j, fault in enumerate(rng.sample(faults, len(faults))):
                 nominal = start + (block * 7 + j) * 9
@@ -107,7 +133,9 @@ def main(role, start, study, blocks, offset=0.0):
                             uid,
                             str(db(p)),
                             "--port",
-                            "19883" if tx else "19884",
+                            str(primary_port if tx else proxy_port),
+                            "--backup-port",
+                            str(backup_port),
                             "--count",
                             str(n),
                             "--interval",
@@ -138,6 +166,20 @@ def main(role, start, study, blocks, offset=0.0):
                     raise RuntimeError("broker exited")
                 if time.monotonic() > target + 0.25:
                     raise RuntimeError("schedule overrun")
+                if not tx and "split" in policies:
+                    spare = launch(
+                        sys.executable,
+                        "delivery.py",
+                        role,
+                        "split",
+                        uid,
+                        str(db("spare")),
+                        "--port",
+                        str(backup_port),
+                        "--seconds",
+                        "14",
+                        "--wal",
+                    )
                 begin(10 if tx and fault == "publisher" else 24)
                 wait(target + 0.55 if fault != "publisher" else target + 1.15)
                 if any(p.poll() is not None for p in clients.values()):
@@ -192,6 +234,11 @@ def main(role, start, study, blocks, offset=0.0):
                     if any(proc.poll() is not None for proc in clients.values()):
                         raise RuntimeError("receiver failed")
                     halt()
+                    if spare is not None:
+                        if spare.poll() is not None:
+                            raise RuntimeError("Backup receiver failed")
+                        kill(spare)
+                        spare = None
                 for p in order:
                     with contextlib.closing(sqlite3.connect(db(p))) as con:
                         if con.execute("pragma integrity_check").fetchone() != ("ok",):
@@ -199,6 +246,16 @@ def main(role, start, study, blocks, offset=0.0):
                         rows = con.execute(
                             "select * from " + ("sent" if tx else "received")
                         ).fetchall()
+                    parts = {}
+                    if not tx and p == "split":
+                        with contextlib.closing(sqlite3.connect(db("spare"))) as other:
+                            if other.execute("pragma integrity_check").fetchone() != (
+                                "ok",
+                            ):
+                                raise RuntimeError("Backup ledger damage")
+                            backup = other.execute("select * from received").fetchall()
+                        parts = dict(primary_rows=rows, standby_rows=backup)
+                        rows = merged(rows, backup)
                     print(
                         json.dumps(
                             dict(
@@ -215,12 +272,15 @@ def main(role, start, study, blocks, offset=0.0):
                                 temp=temp,
                                 flags=flags,
                                 rows=rows,
+                                **parts,
                             )
                         ),
                         flush=True,
                     )
     finally:
         stop.set()
+        if spare is not None:
+            kill(spare)
         for proc in clients.values():
             kill(proc)
         if broker:

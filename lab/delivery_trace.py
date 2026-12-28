@@ -22,15 +22,39 @@ def samples(sender, receiver):
         )
 
 
+def component_counts(sender, receiver):
+    primary = {(i, t): n for i, t, _, n in receiver["primary_rows"]}
+    standby = {(i, t): n for i, t, _, n in receiver["standby_rows"]}
+    for seq, born, *_ in sorted(sender["rows"]):
+        yield dict(
+            run=sender["uid"],
+            sequence=seq,
+            primary=primary.get((seq, born), 0),
+            standby=standby.get((seq, born), 0),
+        )
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("tx")
     p.add_argument("rx")
     p.add_argument("csv")
+    p.add_argument("--copies", help="Output per-recorder counts for a split campaign")
     args = p.parse_args()
     report(args.tx, args.rx, 5)
     a = index(args.tx, "sender")
     b = index(args.rx, "receiver")
+    if args.copies:
+        keys = [key for key in sorted(a) if key[2] == "split"]
+        if not keys:
+            p.error("No split channel")
+        with open(args.copies, "x", newline="") as out:
+            writer = csv.DictWriter(
+                out, fieldnames=["run", "sequence", "primary", "standby"]
+            )
+            writer.writeheader()
+            for key in keys:
+                writer.writerows(component_counts(a[key], b[key]))
     with open(args.csv, "x", newline="") as stream:
         w = csv.DictWriter(
             stream,
