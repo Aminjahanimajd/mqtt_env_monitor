@@ -12,10 +12,12 @@ import paho.mqtt.client as mqtt
 
 
 class Ledger:
-    def __init__(self, path, run, policy, role):
+    def __init__(self, path, run, policy, role, wal=False):
         self.db = sqlite3.connect(path, timeout=0.25, check_same_thread=False)
+        self.db.execute(
+            "PRAGMA journal_mode=WAL" if wal else "PRAGMA journal_mode=DELETE"
+        )
         self.db.executescript("""
-  PRAGMA journal_mode=DELETE;
   PRAGMA synchronous=FULL;
   CREATE TABLE IF NOT EXISTS metadata (id integer primary key, run, policy, role);
   CREATE TABLE IF NOT EXISTS sent (seq integer primary key, born integer, attempts integer default 0, ack integer);
@@ -67,7 +69,7 @@ def run(args):
 
     confirmations = Queue(512)
     receiver = args.role == "receiver"
-    ledger = Ledger(args.db, args.run, args.policy, args.role)
+    ledger = Ledger(args.db, args.run, args.policy, args.role, args.wal)
     persistent = receiver and args.policy != "clean"
     prefix = "delivery/" + args.run + "/" + args.policy + "/"
     ready = Event()
@@ -135,6 +137,8 @@ def run(args):
         if receiver:
             time.sleep(args.seconds)
             return
+        if args.start_utc:
+            time.sleep(max(0, args.start_utc - time.time()))
         start = time.monotonic()
         next_retry = start + 1
         for i in range(args.count):
@@ -192,6 +196,8 @@ def main():
     p.add_argument("--count", type=int, default=200)
     p.add_argument("--interval", type=float, default=0.1)
     p.add_argument("--grace", type=float, default=10)
+    p.add_argument("--wal", action="store_true")
+    p.add_argument("--start-utc", type=float, default=0)
     args = p.parse_args()
     if not (
         1 <= args.count <= 100000
