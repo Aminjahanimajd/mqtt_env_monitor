@@ -17,6 +17,29 @@ import paho.mqtt.client as mqtt
 clock_ns = time.monotonic_ns if os.getenv("PAIRED_MONOTONIC") == "1" else time.time_ns
 
 
+class RetryWindow:
+    """Bound retries per pass and give in-flight confirmations time to arrive."""
+
+    def __init__(self):
+        self.defer = {}
+
+    def note(self, seq, now):
+        self.defer[seq] = now + 1.25
+
+    def due(self, rows, now):
+        self.defer = {n: t for n, t in self.defer.items() if t > now}
+        return [r for r in rows if r[0] not in self.defer][:16]
+
+
+def domain():
+    if os.getenv("PAIRED_MONOTONIC") != "1":
+        return "wall"
+    path = Path("/proc/sys/kernel/random/boot_id")
+    if not path.is_file():
+        raise ValueError("Monotonic ledger requires a Linux boot identifier")
+    return "monotonic:" + path.read_text().strip()
+
+
 class Ledger:
     def __init__(self, path, run, policy, role, wal=False):
         self.db = sqlite3.connect(path, timeout=0.25, check_same_thread=False)
@@ -27,6 +50,8 @@ class Ledger:
   PRAGMA synchronous=FULL;
   CREATE TABLE IF NOT EXISTS metadata (id integer primary key, run, policy, role);
   CREATE TABLE IF NOT EXISTS sent (seq integer primary key, born integer, attempts integer default 0, ack integer);
+  CREATE INDEX IF NOT EXISTS retry_order ON sent(attempts,seq) WHERE ack IS NULL;
+  CREATE TABLE IF NOT EXISTS timing (id integer primary key, domain text NOT NULL);
   CREATE TABLE IF NOT EXISTS received (seq integer primary key, born integer, arrival integer, copies integer default 1);
   """)
         with self.db:
@@ -39,6 +64,21 @@ class Ledger:
                 role,
             ):
                 raise ValueError("use a separate ledger")
+            marker = domain()
+            seen = self.db.execute("select domain from timing where id=1").fetchone()
+            if seen is None:
+                if (
+                    self.db.execute(
+                        "select 1 from sent union all select 1 from received limit 1"
+                    ).fetchone()
+                    and os.getenv("ALLOW_LEGACY_LEDGER") != "1"
+                ):
+                    raise ValueError(
+                        "Legacy ledger lacks clock metadata. Confirm clock and boot before opt-in."
+                    )
+                self.db.execute("insert into timing values(1,?)", (marker,))
+            elif seen[0] != marker:
+                raise ValueError("Clock domain or boot changed. Use a new run.")
 
     def issue(self):
         with self.db:
@@ -57,11 +97,11 @@ class Ledger:
             ).fetchone() != (born,):
                 raise ValueError("conflicting sequence")
 
-    def confirm(self, seq, born):
+    def confirm(self, seq, born, received=None):
         with self.db:
             self.db.execute(
                 "update sent set ack=? where seq=? and born=? and ack is null",
-                (clock_ns(), seq, born),
+                (clock_ns() if received is None else received, seq, born),
             )
 
     def pending(self):
@@ -86,6 +126,8 @@ def run(args):
         protocol=mqtt.MQTTv311,
     )
     client.max_queued_messages_set(256)
+    client.reconnect_delay_set(min_delay=1, max_delay=1)
+    window = RetryWindow()
 
     def connect(c, u, flags, reason, props):
         if reason.is_failure:
@@ -107,7 +149,7 @@ def run(args):
                 ledger.store(seq, born)
                 c.publish(prefix + "ack", msg.payload, qos=1)
             else:
-                confirmations.put_nowait((seq, born))
+                confirmations.put_nowait((seq, born, clock_ns()))
         except (ValueError, TypeError, Full, sqlite3.OperationalError) as error:
             print(
                 json.dumps({"event": type(error).__name__, "clock_ns": clock_ns()}),
@@ -133,12 +175,21 @@ def run(args):
                     break
 
         def send(seq, born):
+            if not ready.is_set():
+                return
+            result = client.publish(prefix + "data", json.dumps([seq, born]), qos=1)
+            if result.rc != mqtt.MQTT_ERR_SUCCESS:
+                print(
+                    json.dumps({"event": "publish_deferred", "code": int(result.rc)}),
+                    flush=True,
+                )
+                return
+            if args.policy == "durable":
+                window.note(seq, time.monotonic())
             with ledger.db:
                 ledger.db.execute(
                     "update sent set attempts=attempts+1 where seq=?", (seq,)
                 )
-            if ready.is_set():
-                client.publish(prefix + "data", json.dumps([seq, born]), qos=1)
 
         if receiver:
             time.sleep(args.seconds)
@@ -148,7 +199,7 @@ def run(args):
         elif args.start_utc:
             time.sleep(max(0, args.start_utc - time.time()))
         start = time.monotonic()
-        next_retry = start + 1
+        next_retry = start + 0.2
         for i in range(args.count):
             time.sleep(max(0, start + i * args.interval - time.monotonic()))
             drain()
@@ -164,10 +215,10 @@ def run(args):
                 and ready.is_set()
                 and time.monotonic() >= next_retry
             ):
-                for n, b in ledger.pending():
+                for n, b in window.due(ledger.pending(), time.monotonic()):
                     if n != seq:
                         send(n, b)
-                next_retry = time.monotonic() + 1
+                next_retry = time.monotonic() + 0.2
         end = time.monotonic() + args.grace
         while time.monotonic() < end:
             drain()
@@ -176,10 +227,12 @@ def run(args):
                 and ready.is_set()
                 and time.monotonic() >= next_retry
             ):
-                for row in ledger.pending():
+                for row in window.due(ledger.pending(), time.monotonic()):
                     send(*row)
-                next_retry = time.monotonic() + 1
+                next_retry = time.monotonic() + 0.2
             time.sleep(0.025)
+        client.disconnect()
+        client.loop_stop()
         drain()
         print(
             ledger.db.execute(
