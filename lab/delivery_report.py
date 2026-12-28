@@ -4,6 +4,7 @@ import argparse
 import csv
 import itertools
 import json
+import math
 from pathlib import Path
 from statistics import median
 
@@ -28,6 +29,22 @@ def reconcile(s, r):
         s[k] != r[k] for k in ("uid", "target", "order", "block", "fault", "policy")
     ):
         raise ValueError("Unmatched trial")
+    for trial in (s, r):
+        times = [trial[name] for name in ("target", "onset", "restored")]
+        if not all(math.isfinite(t) for t in times) or times != sorted(times):
+            raise ValueError("Invalid trial timeline")
+    for seq, born, attempts, ack in s["rows"]:
+        if (
+            any(type(v) is not int for v in (seq, born, attempts))
+            or seq <= 0
+            or born <= 0
+            or attempts < 0
+            or (ack is not None and type(ack) is not int)
+        ):
+            raise ValueError("Invalid sender counters")
+    for entry in r["rows"]:
+        if any(type(v) is not int or v < 0 for v in entry):
+            raise ValueError("Invalid receiver counters")
     sent = {(i, t): (attempts, ack) for i, t, attempts, ack in s["rows"]}
     stored = {(i, t): (arrival, copies) for i, t, arrival, copies in r["rows"]}
     acked = {k for k, (_, ack) in sent.items() if ack is not None}
@@ -78,6 +95,19 @@ def report(tx, rx, blocks):
     required = set(itertools.product(range(blocks), faults, policies))
     if set(a) != required or set(b) != required:
         raise ValueError("Incomplete matrix")
+    studies = {}
+    for key in required:
+        block, fault, _ = key
+        trial = a[key]
+        if sorted(trial["order"]) != sorted(policies):
+            raise ValueError("Invalid channel order")
+        signature = (trial["uid"], trial["order"], trial["target"])
+        if studies.setdefault((block, fault), signature) != signature:
+            raise ValueError("Unmatched channels within a trial")
+        if sorted(row[0] for row in trial["rows"]) != list(range(1, 25)):
+            raise ValueError("Incomplete issued sequence")
+    if len({v[0] for v in studies.values()}) != len(studies):
+        raise ValueError("Trial identifier reused across scenarios")
     return [reconcile(a[k], b[k]) for k in sorted(required)]
 
 

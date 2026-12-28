@@ -17,6 +17,22 @@ import paho.mqtt.client as mqtt
 clock_ns = time.monotonic_ns if os.getenv("PAIRED_MONOTONIC") == "1" else time.time_ns
 
 
+class RecorderLease:
+    """Short-lived subscription hint. Only a committed receipt retires data."""
+
+    def __init__(self):
+        self.until = 0.0
+
+    def refresh(self, now):
+        self.until = now + 0.55
+
+    def reset(self):
+        self.until = 0.0
+
+    def active(self, now):
+        return now < self.until
+
+
 class RetryWindow:
     """Bound retries per pass and give in-flight confirmations time to arrive."""
 
@@ -128,6 +144,7 @@ def run(args):
     client.max_queued_messages_set(256)
     client.reconnect_delay_set(min_delay=1, max_delay=1)
     window = RetryWindow()
+    lease = RecorderLease()
 
     def connect(c, u, flags, reason, props):
         if reason.is_failure:
@@ -140,6 +157,9 @@ def run(args):
 
     def message(c, u, msg):
         if msg.retain or len(msg.payload) > 128:
+            return
+        if not receiver and msg.payload == b"subscribed":
+            lease.refresh(time.monotonic())
             return
         try:
             seq, born = json.loads(msg.payload)
@@ -158,7 +178,12 @@ def run(args):
 
     client.on_connect = connect
     client.on_subscribe = subscribed
-    client.on_disconnect = lambda *_: ready.clear()
+
+    def disconnect(*_):
+        ready.clear()
+        lease.reset()
+
+    client.on_disconnect = disconnect
     client.on_message = message
     client.connect_async(args.host, args.port, keepalive=10)
     client.loop_start()
@@ -175,7 +200,9 @@ def run(args):
                     break
 
         def send(seq, born):
-            if not ready.is_set():
+            if not ready.is_set() or (
+                args.policy == "durable" and not lease.active(time.monotonic())
+            ):
                 return
             result = client.publish(prefix + "data", json.dumps([seq, born]), qos=1)
             if result.rc != mqtt.MQTT_ERR_SUCCESS:
@@ -192,7 +219,14 @@ def run(args):
                 )
 
         if receiver:
-            time.sleep(args.seconds)
+            if args.policy != "durable":
+                time.sleep(args.seconds)
+                return
+            until = time.monotonic() + args.seconds
+            while time.monotonic() < until:
+                if ready.is_set():
+                    client.publish(prefix + "ack", b"subscribed", qos=0, retain=False)
+                time.sleep(min(0.2, max(0, until - time.monotonic())))
             return
         if args.start_monotonic:
             time.sleep(max(0, args.start_monotonic - time.monotonic()))
@@ -213,6 +247,7 @@ def run(args):
             if (
                 args.policy == "durable"
                 and ready.is_set()
+                and lease.active(time.monotonic())
                 and time.monotonic() >= next_retry
             ):
                 for n, b in window.due(ledger.pending(), time.monotonic()):
@@ -225,6 +260,7 @@ def run(args):
             if (
                 args.policy == "durable"
                 and ready.is_set()
+                and lease.active(time.monotonic())
                 and time.monotonic() >= next_retry
             ):
                 for row in window.due(ledger.pending(), time.monotonic()):

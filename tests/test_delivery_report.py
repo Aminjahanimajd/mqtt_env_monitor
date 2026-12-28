@@ -30,3 +30,9 @@ def test_counts():
         reconcile(s, dict(r, rows=[]))
     with pytest.raises(ValueError):
         reconcile(s, dict(r, uid="other"))
+    with pytest.raises(ValueError, match="timeline"):
+        reconcile(s, dict(r, restored=float("nan")))
+    with pytest.raises(ValueError, match="sender counters"):
+        reconcile(dict(s, rows=[[1, 1_000_000_000, -1, None]]), r)
+    with pytest.raises(ValueError, match="receiver counters"):
+        reconcile(s, dict(r, rows=[[1, 1_000_000_000, 0, 1.5]]))

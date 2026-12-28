@@ -32,3 +32,16 @@ def test_retry_delay_and_limit():
     assert window.due([(1, 10), (2, 20)], 0.5) == [(2, 20)]
     assert window.due([(1, 10)], 1.26) == [(1, 10)]
     assert len(window.due([(i, i) for i in range(100)], 3)) == 16
+
+
+def test_lease_needs_live_subscription():
+    from lab.delivery import RecorderLease
+
+    lease = RecorderLease()
+    assert not lease.active(1)
+    lease.refresh(2)
+    assert lease.active(2.4)
+    assert not lease.active(2.6)
+    lease.refresh(4)
+    lease.reset()
+    assert not lease.active(4.01)
