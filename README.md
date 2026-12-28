@@ -1,6 +1,6 @@
 # Edge telemetry under interruption and simulated QKD key scarcity
 
-[Two-board delivery and recovery experiments](docs/paired-results.md) | [Retry comparison across three revisions](docs/retry-validation.md)
+[Broker and recorder failover experiments](docs/path-study.md) | [Two-board delivery and recovery experiments](docs/paired-results.md) | [Retry comparison across three revisions](docs/retry-validation.md)
 
 What happens to urgent alarms when an edge device reconnects with a backlog? This Python and Docker Compose testbed pairs an MQTT publisher with an independent SQLite recorder, a FastAPI dashboard and a simulated Quantum Key Distribution (QKD) status service.
 

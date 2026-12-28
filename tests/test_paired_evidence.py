@@ -14,6 +14,11 @@ def load(name):
 
 
 class PairedEvidence(unittest.TestCase):
+    def test_generated_tables(self):
+        from lab.compare_paths import render
+
+        self.assertEqual(render(), (DOCS / "path-counts.md").read_text(encoding="utf8"))
+
     def test_summary_from_trace(self):
         self.check_summary("paired")
 
@@ -22,6 +27,24 @@ class PairedEvidence(unittest.TestCase):
 
     def test_subscription_aware_trace(self):
         self.check_summary("latest")
+
+    def test_dual_trace(self):
+        self.check_summary("dual")
+
+    def test_split_trace(self):
+        self.check_summary("split")
+        parts = load("split-copies.csv")
+        indexed = {(r["run"], r["sequence"]): r for r in parts}
+        self.assertEqual(len(indexed), 840)
+        self.assertEqual(len(parts), 840)
+        for row in load("split-trace.csv"):
+            if row["policy"] == "split":
+                item = indexed.pop((row["run"], row["sequence"]))
+                self.assertEqual(
+                    int(row["arrival_count"]),
+                    int(item["primary"]) + int(item["standby"]),
+                )
+        self.assertFalse(indexed)
 
     def check_summary(self, prefix):
         grouped = defaultdict(list)
