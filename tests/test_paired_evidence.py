@@ -15,10 +15,19 @@ def load(name):
 
 class PairedEvidence(unittest.TestCase):
     def test_summary_from_trace(self):
+        self.check_summary("paired")
+
+    def test_paced_retry_trace(self):
+        self.check_summary("audit")
+
+    def test_subscription_aware_trace(self):
+        self.check_summary("latest")
+
+    def check_summary(self, prefix):
         grouped = defaultdict(list)
-        for sample in load("paired-trace.csv"):
+        for sample in load(f"{prefix}-trace.csv"):
             grouped[sample["run"], sample["policy"]].append(sample)
-        rows = load("paired-summary.csv")
+        rows = load(f"{prefix}-summary.csv")
         self.assertEqual(len(rows), 105)
         self.assertEqual(
             len({(r["block"], r["fault"], r["policy"]) for r in rows}), 105
