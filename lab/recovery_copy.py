@@ -44,7 +44,7 @@ def main():
     args.policy = "durable"
     args.host = "127.0.0.1"
     args.wal = True
-    args.start_utc = 0
+    args.start_utc = args.start_monotonic = 0
     args.count = 0
     args.seconds = 8
     args.grace = 4

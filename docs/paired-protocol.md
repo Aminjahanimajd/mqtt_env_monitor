@@ -16,7 +16,7 @@ All channels use QoS 1, record issued IDs, deduplicate on sequence within an iso
 
 Use two dedicated Linux environments with Python 3.13, paho-mqtt 2.2.0 and SQLite. Copy lab/paired.py and lab/delivery.py to a new working directory on each. On A make the Mosquitto 2.0.21 executable available as ./pkg/usr/sbin/mosquitto with its shared libraries on the loader path. It runs in local-only mode. Reserve loopback TCP 19883 on both nodes and 19884 on B. Use an authenticated, host-key-verified SSH reverse tunnel from A to B forwarding B's 127.0.0.1:19883 to A's 127.0.0.1:19883. The recorder on B connects through the local proxy on 19884. The synthetic publisher on A uses the local broker. Never point this runner at an existing service.
 
-Choose one new UUID, a start time at least nine seconds ahead in A's Unix time, and estimate B time minus A time in seconds. Use these commands on the corresponding boards, launched before the same start. Both runners refuse to overwrite a trial directory.
+Choose one new UUID and a start at least nine seconds ahead in A's Python time.monotonic() domain. Estimate B monotonic time minus A monotonic time in seconds using lab/clock_probe.py with the SSH aliases for A then B. Use existing authenticated SSH sessions or SSH multiplexing for narrow intervals. Recheck the offset after each block. Monotonic origins are host-specific and invalid across reboots. Do not mix wall and monotonic clock domains within a trial. The publisher records issuance and application confirmation on its own monotonic clock. No cross-host one-way latency is inferred. Use these commands on the corresponding boards, launched before the same start. Both runners refuse to overwrite a trial directory.
 
 ```sh
 python3 paired.py sender "$START" "$UUID" 5 0 > sender.jsonl
@@ -36,6 +36,8 @@ Five blocks with seven fault scenarios in random order (Python seed 2812), each 
 - Link interrupts only the B-side test proxy. This models a dropped transport connection with the wireless interface still online.
 - Lock holds an exclusive SQLite writer lock on each receiving ledger. Write timeout is 250 ms.
 - CPU runs six short CPU workers on B. Their overlap is approximate. No production service is restarted.
+
+For the paired runner, set PAIRED_MONOTONIC=1 on both hosts during any subsequent recovery_copy.py invocation in the same boot. Recover without comparing confirmation times across boots.
 
 Sender acknowledgement collection runs through a 2.3-second grace period after its issuance loop. Receiver cutoff is about 7.1 seconds after the trial origin. Differences in cutoff are deliberate. The recorder may store a measurement after its sender has stopped waiting.
 

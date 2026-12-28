@@ -1,7 +1,8 @@
-"""Matched physical pilot. Start both roles with the same future UTC and UUID."""
+"""Matched physical pilot. Start both roles with the same nominal monotonic origin and UUID."""
 
 import contextlib
 import json
+import os
 import random
 import select
 import socket
@@ -18,7 +19,7 @@ faults = ["baseline", "receiver", "broker", "publisher", "link", "lock", "cpu"]
 
 
 def wait(t):
-    time.sleep(max(0, t - time.time()))
+    time.sleep(max(0, t - time.monotonic()))
 
 
 def proxy(stop, paused):
@@ -57,6 +58,7 @@ def kill(p):
 
 
 def main(role, start, study, blocks, offset=0.0):
+    os.environ["PAIRED_MONOTONIC"] = "1"
     tx = role == "sender"
     broker = None
     paused = threading.Event()
@@ -108,7 +110,7 @@ def main(role, start, study, blocks, offset=0.0):
                             "--seconds",
                             "14",
                             "--wal",
-                            "--start-utc",
+                            "--start-monotonic",
                             str(0 if restart else target),
                         )
 
@@ -125,13 +127,13 @@ def main(role, start, study, blocks, offset=0.0):
                     raise RuntimeError("thermal or power event")
                 if tx and broker.poll() is not None:
                     raise RuntimeError("broker exited")
-                if time.time() > target + 0.25:
+                if time.monotonic() > target + 0.25:
                     raise RuntimeError("schedule overrun")
                 begin(10 if tx and fault == "publisher" else 24)
                 wait(target + 0.55 if fault != "publisher" else target + 1.15)
                 if any(p.poll() is not None for p in clients.values()):
                     raise RuntimeError("early exit")
-                onset = time.time()
+                onset = time.monotonic()
                 locks = []
                 if tx and fault == "broker":
                     kill(broker)
@@ -171,7 +173,7 @@ def main(role, start, study, blocks, offset=0.0):
                     if fault == "cpu":
                         for w in workers:
                             w.wait(timeout=2)
-                restored = time.time()
+                restored = time.monotonic()
                 wait(target + 7.1)
                 if tx:
                     for proc in clients.values():

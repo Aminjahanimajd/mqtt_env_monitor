@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import sqlite3
 import time
 from pathlib import Path
@@ -9,6 +10,11 @@ from threading import Event
 from uuid import UUID
 
 import paho.mqtt.client as mqtt
+
+
+# Lab ledgers use a single clock domain for issue and confirmation.
+# Never compare monotonic timestamps across unrelated hosts or reboots.
+clock_ns = time.monotonic_ns if os.getenv("PAIRED_MONOTONIC") == "1" else time.time_ns
 
 
 class Ledger:
@@ -37,14 +43,14 @@ class Ledger:
     def issue(self):
         with self.db:
             return self.db.execute(
-                "insert into sent(born) values(?)", (time.time_ns(),)
+                "insert into sent(born) values(?)", (clock_ns(),)
             ).lastrowid
 
     def store(self, seq, born):
         with self.db:
             self.db.execute(
                 "insert into received(seq,born,arrival) values(?,?,?) on conflict(seq) do update set copies=copies+1",
-                (seq, born, time.time_ns()),
+                (seq, born, clock_ns()),
             )
             if self.db.execute(
                 "select born from received where seq=?", (seq,)
@@ -55,7 +61,7 @@ class Ledger:
         with self.db:
             self.db.execute(
                 "update sent set ack=? where seq=? and born=? and ack is null",
-                (time.time_ns(), seq, born),
+                (clock_ns(), seq, born),
             )
 
     def pending(self):
@@ -104,7 +110,7 @@ def run(args):
                 confirmations.put_nowait((seq, born))
         except (ValueError, TypeError, Full, sqlite3.OperationalError) as error:
             print(
-                json.dumps({"event": type(error).__name__, "utc_ns": time.time_ns()}),
+                json.dumps({"event": type(error).__name__, "clock_ns": clock_ns()}),
                 flush=True,
             )
 
@@ -137,7 +143,9 @@ def run(args):
         if receiver:
             time.sleep(args.seconds)
             return
-        if args.start_utc:
+        if args.start_monotonic:
+            time.sleep(max(0, args.start_monotonic - time.monotonic()))
+        elif args.start_utc:
             time.sleep(max(0, args.start_utc - time.time()))
         start = time.monotonic()
         next_retry = start + 1
@@ -197,7 +205,9 @@ def main():
     p.add_argument("--interval", type=float, default=0.1)
     p.add_argument("--grace", type=float, default=10)
     p.add_argument("--wal", action="store_true")
-    p.add_argument("--start-utc", type=float, default=0)
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--start-utc", type=float, default=0)
+    group.add_argument("--start-monotonic", type=float, default=0)
     args = p.parse_args()
     if not (
         1 <= args.count <= 100000
