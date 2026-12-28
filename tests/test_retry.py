@@ -45,3 +45,32 @@ def test_lease_needs_live_subscription():
     lease.refresh(4)
     lease.reset()
     assert not lease.active(4.01)
+
+
+def test_dual_recovery_isolated(tmp_path):
+    from lab.recovery_copy import prepare
+
+    path = tmp_path / "source"
+    ledger = Ledger(path, "id", "dual", "sender")
+    ledger.issue()
+    ledger.db.close()
+    with pytest.raises(ValueError):
+        prepare(path, tmp_path / "wrong", "id", "sender")
+    copy = tmp_path / "copy"
+    prepare(path, copy, "id", "sender", "dual")
+    recovered = Ledger(copy, "id", "dual", "sender")
+    assert len(recovered.pending()) == 1
+    recovered.db.close()
+
+
+def test_dual_readiness_and_retry():
+    from lab.delivery import RecorderLease, RetryWindow
+
+    first, second = RecorderLease(), RecorderLease()
+    first.refresh(0, 0.21)
+    second.refresh(0.15, 0.21)
+    assert not first.active(0.23) and second.active(0.23)
+    window = RetryWindow()
+    window.note(1, 0, 0.225)
+    assert not window.due([(1, 12)], 0.2)
+    assert window.due([(1, 12)], 0.23) == [(1, 12)]

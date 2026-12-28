@@ -14,7 +14,11 @@ import time
 import uuid
 from pathlib import Path
 
-policies = ["clean", "persistent", "durable"]
+policies = [
+    "dual" if os.getenv("PAIRED_DUAL") == "1" else "clean",
+    "persistent",
+    "durable",
+]
 faults = ["baseline", "receiver", "broker", "publisher", "link", "lock", "cpu"]
 
 
@@ -74,12 +78,15 @@ def main(role, start, study, blocks, offset=0.0):
     def boot():
         return launch("./pkg/usr/sbin/mosquitto", "-p", "19883")
 
+    secondary = None
     if tx:
         broker = boot()
     else:
         threading.Thread(target=proxy, args=(stop, paused), daemon=True).start()
     rng = random.Random(2812)
     try:
+        if tx and "dual" in policies:
+            secondary = launch("./pkg/usr/sbin/mosquitto", "-p", "19885")
         for block in range(blocks):
             for j, fault in enumerate(rng.sample(faults, len(faults))):
                 nominal = start + (block * 7 + j) * 9
@@ -125,6 +132,8 @@ def main(role, start, study, blocks, offset=0.0):
                 temp = int(Path("/sys/class/thermal/thermal_zone0/temp").read_text())
                 if int(flags.split("=")[1], 16) & 15 or temp >= 74000:
                     raise RuntimeError("thermal or power event")
+                if secondary is not None and secondary.poll() is not None:
+                    raise RuntimeError("standby broker exited")
                 if tx and broker.poll() is not None:
                     raise RuntimeError("broker exited")
                 if time.monotonic() > target + 0.25:
@@ -216,6 +225,8 @@ def main(role, start, study, blocks, offset=0.0):
             kill(proc)
         if broker:
             kill(broker)
+        if secondary:
+            kill(secondary)
         log.close()
 
 

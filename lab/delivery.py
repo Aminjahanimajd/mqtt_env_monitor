@@ -6,7 +6,7 @@ import os
 import sqlite3
 import time
 from pathlib import Path
-from threading import Event
+from threading import Event, Lock
 from uuid import UUID
 
 import paho.mqtt.client as mqtt
@@ -23,8 +23,8 @@ class RecorderLease:
     def __init__(self):
         self.until = 0.0
 
-    def refresh(self, now):
-        self.until = now + 0.55
+    def refresh(self, now, lifetime=0.55):
+        self.until = now + lifetime
 
     def reset(self):
         self.until = 0.0
@@ -39,8 +39,8 @@ class RetryWindow:
     def __init__(self):
         self.defer = {}
 
-    def note(self, seq, now):
-        self.defer[seq] = now + 1.25
+    def note(self, seq, now, delay=1.25):
+        self.defer[seq] = now + delay
 
     def due(self, rows, now):
         self.defer = {n: t for n, t in self.defer.items() if t > now}
@@ -126,6 +126,18 @@ class Ledger:
         ).fetchall()
 
 
+def make_client(identity, persistent):
+    client = mqtt.Client(
+        mqtt.CallbackAPIVersion.VERSION2,
+        client_id=identity,
+        clean_session=not persistent,
+        protocol=mqtt.MQTTv311,
+    )
+    client.max_queued_messages_set(256)
+    client.reconnect_delay_set(min_delay=1, max_delay=1)
+    return client
+
+
 def run(args):
     from queue import Empty, Full, Queue
 
@@ -134,17 +146,22 @@ def run(args):
     ledger = Ledger(args.db, args.run, args.policy, args.role, args.wal)
     persistent = receiver and args.policy != "clean"
     prefix = "delivery/" + args.run + "/" + args.policy + "/"
-    ready = Event()
-    client = mqtt.Client(
-        mqtt.CallbackAPIVersion.VERSION2,
-        client_id=prefix + args.role,
-        clean_session=not persistent,
-        protocol=mqtt.MQTTv311,
-    )
-    client.max_queued_messages_set(256)
-    client.reconnect_delay_set(min_delay=1, max_delay=1)
+    dual = args.policy == "dual"
+    durable = dual or args.policy == "durable"
+    store_lock = Lock()
+    clients = []
+    for port in [args.port, args.backup_port] if dual else [args.port]:
+        clients.append(make_client(prefix + args.role, persistent))
+    ready = {c: Event() for c in clients}
+    leases = {c: RecorderLease() for c in clients}
     window = RetryWindow()
-    lease = RecorderLease()
+
+    def routes():
+        return [
+            c
+            for c in clients
+            if ready[c].is_set() and (not durable or leases[c].active(time.monotonic()))
+        ]
 
     def connect(c, u, flags, reason, props):
         if reason.is_failure:
@@ -153,20 +170,21 @@ def run(args):
 
     def subscribed(c, u, mid, reasons, props):
         if reasons and not reasons[0].is_failure:
-            ready.set()
+            ready[c].set()
 
     def message(c, u, msg):
         if msg.retain or len(msg.payload) > 128:
             return
         if not receiver and msg.payload == b"subscribed":
-            lease.refresh(time.monotonic())
+            leases[c].refresh(time.monotonic(), 0.21 if dual else 0.55)
             return
         try:
             seq, born = json.loads(msg.payload)
             if not all(type(v) == int and 0 < v < 2**63 for v in (seq, born)):
                 return
             if receiver:
-                ledger.store(seq, born)
+                with store_lock:
+                    ledger.store(seq, born)
                 c.publish(prefix + "ack", msg.payload, qos=1)
             else:
                 confirmations.put_nowait((seq, born, clock_ns()))
@@ -176,20 +194,29 @@ def run(args):
                 flush=True,
             )
 
-    client.on_connect = connect
-    client.on_subscribe = subscribed
+    def disconnect(c, *_):
+        ready[c].clear()
+        leases[c].reset()
 
-    def disconnect(*_):
-        ready.clear()
-        lease.reset()
+    def shutdown():
+        for c in clients:
+            c.disconnect()
+        for c in clients:
+            c.loop_stop()
 
-    client.on_disconnect = disconnect
-    client.on_message = message
-    client.connect_async(args.host, args.port, keepalive=10)
-    client.loop_start()
     try:
-        if not ready.wait(15):
-            raise TimeoutError("no subscription")
+        for c, port in zip(clients, [args.port, getattr(args, "backup_port", None)]):
+            c.on_connect = connect
+            c.on_subscribe = subscribed
+            c.on_disconnect = disconnect
+            c.on_message = message
+            c.connect_async(args.host, port, keepalive=10)
+            c.loop_start()
+        deadline = time.monotonic() + 15
+        while not any(e.is_set() for e in ready.values()):
+            if time.monotonic() >= deadline:
+                raise TimeoutError("no subscription")
+            time.sleep(0.005)
         print("READY", flush=True)
 
         def drain():
@@ -200,33 +227,31 @@ def run(args):
                     break
 
         def send(seq, born):
-            if not ready.is_set() or (
-                args.policy == "durable" and not lease.active(time.monotonic())
-            ):
+            for c in routes():
+                result = c.publish(prefix + "data", json.dumps([seq, born]), qos=1)
+                if result.rc == mqtt.MQTT_ERR_SUCCESS:
+                    break
+            else:
                 return
-            result = client.publish(prefix + "data", json.dumps([seq, born]), qos=1)
-            if result.rc != mqtt.MQTT_ERR_SUCCESS:
-                print(
-                    json.dumps({"event": "publish_deferred", "code": int(result.rc)}),
-                    flush=True,
-                )
-                return
-            if args.policy == "durable":
-                window.note(seq, time.monotonic())
+            if durable:
+                window.note(seq, time.monotonic(), 0.225 if dual else 1.25)
             with ledger.db:
                 ledger.db.execute(
                     "update sent set attempts=attempts+1 where seq=?", (seq,)
                 )
 
         if receiver:
-            if args.policy != "durable":
+            if not durable:
                 time.sleep(args.seconds)
                 return
             until = time.monotonic() + args.seconds
             while time.monotonic() < until:
-                if ready.is_set():
-                    client.publish(prefix + "ack", b"subscribed", qos=0, retain=False)
-                time.sleep(min(0.2, max(0, until - time.monotonic())))
+                for c in clients:
+                    if ready[c].is_set():
+                        c.publish(prefix + "ack", b"subscribed", qos=0, retain=False)
+                time.sleep(
+                    min(0.075 if dual else 0.2, max(0, until - time.monotonic()))
+                )
             return
         if args.start_monotonic:
             time.sleep(max(0, args.start_monotonic - time.monotonic()))
@@ -244,31 +269,20 @@ def run(args):
                     "select born from sent where seq=?", (seq,)
                 ).fetchone()[0],
             )
-            if (
-                args.policy == "durable"
-                and ready.is_set()
-                and lease.active(time.monotonic())
-                and time.monotonic() >= next_retry
-            ):
+            if durable and routes() and time.monotonic() >= next_retry:
                 for n, b in window.due(ledger.pending(), time.monotonic()):
                     if n != seq:
                         send(n, b)
-                next_retry = time.monotonic() + 0.2
+                next_retry = time.monotonic() + (0.07 if dual else 0.2)
         end = time.monotonic() + args.grace
         while time.monotonic() < end:
             drain()
-            if (
-                args.policy == "durable"
-                and ready.is_set()
-                and lease.active(time.monotonic())
-                and time.monotonic() >= next_retry
-            ):
+            if durable and routes() and time.monotonic() >= next_retry:
                 for row in window.due(ledger.pending(), time.monotonic()):
                     send(*row)
-                next_retry = time.monotonic() + 0.2
+                next_retry = time.monotonic() + (0.07 if dual else 0.2)
             time.sleep(0.025)
-        client.disconnect()
-        client.loop_stop()
+        shutdown()
         drain()
         print(
             ledger.db.execute(
@@ -276,20 +290,20 @@ def run(args):
             ).fetchone()
         )
     finally:
-        client.disconnect()
-        client.loop_stop()
+        shutdown()
         ledger.db.close()
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("role", choices=["receiver", "sender"])
-    p.add_argument("policy", choices=["clean", "persistent", "durable"])
+    p.add_argument("policy", choices=["clean", "persistent", "durable", "dual"])
     p.add_argument("run", type=lambda x: str(UUID(x)))
     p.add_argument("db", type=Path)
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=18883)
     p.add_argument("--seconds", type=int, default=90)
+    p.add_argument("--backup-port", type=int, default=19885)
     p.add_argument("--count", type=int, default=200)
     p.add_argument("--interval", type=float, default=0.1)
     p.add_argument("--grace", type=float, default=10)
@@ -298,6 +312,10 @@ def main():
     group.add_argument("--start-utc", type=float, default=0)
     group.add_argument("--start-monotonic", type=float, default=0)
     args = p.parse_args()
+    if args.policy == "dual" and (
+        args.port == args.backup_port or not 1 <= args.backup_port <= 65535
+    ):
+        p.error("choose a distinct backup port")
     if not (
         1 <= args.count <= 100000
         and 0.01 <= args.interval <= 5

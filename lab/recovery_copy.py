@@ -13,7 +13,7 @@ except ImportError:
     from delivery import run
 
 
-def prepare(source, destination, uid, role):
+def prepare(source, destination, uid, role, policy="durable"):
     if not source.is_file():
         raise FileNotFoundError(source)
     destination.touch(mode=0o600, exist_ok=False)
@@ -24,7 +24,7 @@ def prepare(source, destination, uid, role):
         contextlib.closing(sqlite3.connect(destination)) as b,
     ):
         if a.execute("select run,policy,role from metadata").fetchall() != [
-            (uid, "durable", role)
+            (uid, policy, role)
         ]:
             raise ValueError("incorrect source trial")
         a.backup(b)
@@ -39,9 +39,14 @@ def main():
     p.add_argument("db", type=Path)
     p.add_argument("run", type=lambda x: str(UUID(x)))
     p.add_argument("--port", type=int, default=19883)
+    p.add_argument("--policy", choices=("durable", "dual"), default="durable")
+    p.add_argument("--backup-port", type=int, default=19885)
     args = p.parse_args()
-    prepare(args.source, args.db, args.run, args.role)
-    args.policy = "durable"
+    if args.policy == "dual" and (
+        args.port == args.backup_port or not 1 <= args.backup_port <= 65535
+    ):
+        p.error("choose a distinct backup port")
+    prepare(args.source, args.db, args.run, args.role, args.policy)
     args.host = "127.0.0.1"
     args.wal = True
     args.start_utc = args.start_monotonic = 0
