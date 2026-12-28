@@ -19,3 +19,4 @@ python -m lab.recovery_copy sender "$TX_SOURCE" tx-copy.db "$TRIAL_UUID"
 ```
 
 The helper checks the source metadata, reads through SQLite backup, refuses an existing output file and issues zero new IDs. It replays pending records on the copies only. The standalone receiver runs for eight seconds and sender waits four seconds. Keep pre-cutoff and replay results separate.
+See the [physical results](paired-results.md) for the separate paired campaign.

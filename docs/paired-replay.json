@@ -1,0 +1,52 @@
+[
+  {
+    "run": "94645e8f-c53d-58da-868d-ee609e933f86",
+    "fault": "broker",
+    "block": 0,
+    "issued": 24,
+    "stored_before": 20,
+    "pending_before": 4,
+    "stored_after": 24,
+    "confirmed_after": 24
+  },
+  {
+    "run": "ed754c1a-1eda-51ec-aafa-1e043b645abd",
+    "fault": "broker",
+    "block": 1,
+    "issued": 24,
+    "stored_before": 15,
+    "pending_before": 9,
+    "stored_after": 24,
+    "confirmed_after": 24
+  },
+  {
+    "run": "038ac06d-630e-5e85-b7e1-65578cae4227",
+    "fault": "broker",
+    "block": 2,
+    "issued": 24,
+    "stored_before": 22,
+    "pending_before": 2,
+    "stored_after": 24,
+    "confirmed_after": 24
+  },
+  {
+    "run": "93e46d16-ba36-5d6a-9d76-ab54a7a81113",
+    "fault": "broker",
+    "block": 3,
+    "issued": 24,
+    "stored_before": 23,
+    "pending_before": 1,
+    "stored_after": 24,
+    "confirmed_after": 24
+  },
+  {
+    "run": "af58d744-4b00-5bd9-b64d-b8b2f8077796",
+    "fault": "broker",
+    "block": 4,
+    "issued": 24,
+    "stored_before": 23,
+    "pending_before": 1,
+    "stored_after": 24,
+    "confirmed_after": 24
+  }
+]
